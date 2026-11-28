@@ -355,7 +355,7 @@ class Juego:
             return True
         if self.jugador == self.nivel.salida:
             self.completados.add(self.nivel.numero)
-            self.estado = "final" if self.completados == {1, 2, 3} else "victoria"
+            self.estado = "final" if self.nivel.numero == 3 else "victoria"
             self.fin_t = 0.0
             self.mensaje = "¡Escapaste!"
             return True
@@ -413,11 +413,11 @@ class Juego:
                 elif e.key == pygame.K_r:
                     self.reiniciar()
                 elif e.key in (pygame.K_1, pygame.K_KP1):
-                    self.cargar_nivel(1)
+                    self.elegir_camara(1)
                 elif e.key in (pygame.K_2, pygame.K_KP2):
-                    self.cargar_nivel(2)
+                    self.elegir_camara(2)
                 elif e.key in (pygame.K_3, pygame.K_KP3):
-                    self.cargar_nivel(3)
+                    self.elegir_camara(3)
                 elif e.key in (pygame.K_RETURN, pygame.K_SPACE, pygame.K_KP_ENTER):
                     self.continuar()
                 elif e.key in TECLAS:
@@ -438,16 +438,20 @@ class Juego:
                 if not clic_boton:
                     for n, r in self.rects_camaras.items():
                         if r.collidepoint(pos_l) and n != self.nivel.numero:
-                            self.cargar_nivel(n)
+                            self.elegir_camara(n)
                             break
+
+    def desbloqueada(self, n):
+        # Las cámaras se superan en orden: la n sólo se abre tras superar la n-1.
+        return n == 1 or (n - 1) in self.completados
+
+    def elegir_camara(self, n):
+        if self.desbloqueada(n):
+            self.cargar_nivel(n)
 
     def continuar(self):
         if self.estado == "victoria":
-            if self.nivel.numero < 3 and (self.nivel.numero + 1) not in self.completados:
-                siguiente = self.nivel.numero + 1
-            else:
-                siguiente = next((n for n in (1, 2, 3) if n not in self.completados), 1)
-            self.cargar_nivel(siguiente)
+            self.cargar_nivel(self.nivel.numero + 1)
         elif self.estado == "derrota":
             self.reiniciar()
         elif self.estado == "final":
@@ -487,15 +491,19 @@ class Juego:
             r = self.rects_camaras[n]
             actual = n == self.nivel.numero
             hecho = n in self.completados
-            hover = self.hover_camara == n and not actual
+            bloqueada = not self.desbloqueada(n)
+            hover = self.hover_camara == n and not actual and not bloqueada
             base = PIEDRA_CLARA if actual else (mezclar(PIEDRA, PIEDRA_CLARA, 0.45) if hover else PIEDRA)
             pygame.draw.rect(s, base, r, border_radius=4)
             borde = ORO if actual else (mezclar(PIEDRA_OSC, ORO, 0.55) if hover else PIEDRA_OSC)
             pygame.draw.rect(s, borde, r, 2, border_radius=4)
             romano = ("I", "II", "III")[i]
             color = ORO if hecho else (CREMA if actual or hover else CREMA_TENUE)
+            if bloqueada:
+                color = mezclar(CREMA_TENUE, PIEDRA, 0.6)
             s.blit(self.f_media.render(romano, True, color), (r.x + 12, r.y + 10))
-            s.blit(self.f_peque.render(nombres[n], True, color), (r.x + 58, r.y + 16))
+            nombre = nombres[n] + (" (cerrada)" if bloqueada else "")
+            s.blit(self.f_peque.render(nombre, True, color), (r.x + 58, r.y + 16))
             if hecho:
                 pygame.draw.lines(s, ORO, False, [(r.right - 30, r.centery), (r.right - 24, r.centery + 6), (r.right - 14, r.centery - 6)], 3)
 
@@ -559,11 +567,7 @@ class Juego:
         velo = pygame.Surface((ANCHO, ALTO), pygame.SRCALPHA)
         velo.fill((12, 8, 6, int(170 * k)))
         s.blit(velo, (0, 0))
-        subtitulo_victoria = (
-            "Enter: siguiente cámara"
-            if self.nivel.numero < 3 and (self.nivel.numero + 1) not in self.completados
-            else "Enter: ir a la cámara pendiente"
-        )
+        subtitulo_victoria = "Enter: siguiente cámara"
         textos = {
             "victoria": ("Escapaste de la cámara", subtitulo_victoria),
             "derrota": ("El guardián te atrapó", "Enter: reintentar · U: deshacer la última jugada"),

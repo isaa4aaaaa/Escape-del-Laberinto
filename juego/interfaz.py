@@ -6,6 +6,7 @@ U deshacer · R reiniciar nivel · Enter continuar · F11 pantalla completa · E
 
 import copy
 import math
+import os
 import random
 import sys
 
@@ -25,6 +26,29 @@ CELDA = 56
 TABLERO_X, TABLERO_Y = 318, 118
 TABLERO_LADO = CELDA * TAM
 DUR_PASO = 0.16  # segundos por movimiento
+
+# ------------------------------------------------------------------ música
+# Pistas opcionales: musica/menu.(ogg|mp3|wav) y musica/niveles.(ogg|mp3|wav).
+# Si un archivo no existe, el juego funciona igual, en silencio.
+CARPETA_MUSICA = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "musica")
+VOLUMEN_MUSICA = 0.45
+
+
+def reproducir_musica(pista):
+    if not pygame.mixer.get_init():
+        return
+    for ext in ("ogg", "mp3", "wav"):
+        ruta = os.path.join(CARPETA_MUSICA, f"{pista}.{ext}")
+        if os.path.exists(ruta):
+            try:
+                pygame.mixer.music.load(ruta)
+                pygame.mixer.music.set_volume(VOLUMEN_MUSICA)
+                pygame.mixer.music.play(-1, fade_ms=800)
+            except pygame.error:
+                pass
+            return
+    pygame.mixer.music.stop()
+
 
 # ------------------------------------------------------------------ paleta
 FONDO = (30, 21, 15)
@@ -298,6 +322,29 @@ class Juego:
         self.hover_camara = None
         self.completados = set()
         self.cargar_nivel(1)
+        # menú principal
+        self.en_menu = True
+        self.boton_jugar = pygame.Rect(0, 0, 320, 92)
+        self.boton_jugar.center = (ANCHO // 2, ALTO // 2 + 70)
+        self.cara_jugar = textura_piedra(self.boton_jugar.w, self.boton_jugar.h, PIEDRA, 31, grietas=3)
+        self.hover_jugar = 0.0
+        self.pista = None
+        try:
+            pygame.mixer.init()
+        except pygame.error:
+            pass
+        self.poner_musica("menu")
+
+    def poner_musica(self, pista):
+        if pista != self.pista:
+            self.pista = pista
+            reproducir_musica(pista)
+
+    def jugar(self):
+        self.en_menu = False
+        self.completados.clear()
+        self.cargar_nivel(1)
+        self.poner_musica("niveles")
 
     # ---------------------------------------------------------- estado
     def cargar_nivel(self, n):
@@ -366,6 +413,10 @@ class Juego:
         self.t += dt
         self.fin_t += dt
         raton = self.a_lienzo(pygame.mouse.get_pos())
+        if self.en_menu:
+            objetivo = 1.0 if self.boton_jugar.collidepoint(raton) else 0.0
+            self.hover_jugar += (objetivo - self.hover_jugar) * min(1, dt * 12)
+            return
         for b in self.botones:
             b.actualizar(dt, raton, self.boton_activo(b))
         self.hover_camara = next(
@@ -400,6 +451,8 @@ class Juego:
         for e in pygame.event.get():
             if e.type == pygame.QUIT:
                 self.salir()
+            elif self.en_menu:
+                self.eventos_menu(e)
             elif e.type == pygame.KEYDOWN:
                 if e.key == pygame.K_F11 or (e.key == pygame.K_RETURN and e.mod & pygame.KMOD_ALT):
                     self.alternar_completa()
@@ -448,6 +501,21 @@ class Juego:
     def elegir_camara(self, n):
         if self.desbloqueada(n):
             self.cargar_nivel(n)
+
+    def eventos_menu(self, e):
+        if e.type == pygame.KEYDOWN:
+            if e.key == pygame.K_F11 or (e.key == pygame.K_RETURN and e.mod & pygame.KMOD_ALT):
+                self.alternar_completa()
+            elif e.key == pygame.K_ESCAPE:
+                if self.completa:
+                    self.alternar_completa()
+                else:
+                    self.salir()
+            elif e.key in (pygame.K_RETURN, pygame.K_SPACE, pygame.K_KP_ENTER):
+                self.jugar()
+        elif e.type == pygame.MOUSEBUTTONUP and e.button == 1:
+            if self.boton_jugar.collidepoint(self.a_lienzo(e.pos)):
+                self.jugar()
 
     def continuar(self):
         if self.estado == "victoria":
@@ -588,9 +656,46 @@ class Juego:
         s.blit(a, a.get_rect(center=(tablilla.centerx, tablilla.y + 64)))
         s.blit(b, b.get_rect(center=(tablilla.centerx, tablilla.y + 122)))
 
+    def dibujar_menu(self, s):
+        cx = ANCHO // 2
+        # friso decorativo y título
+        s.blit(self.friso, self.friso.get_rect(center=(cx, 150)))
+        f_menu = self.f_menu if hasattr(self, "f_menu") else None
+        if f_menu is None:
+            self.f_menu = f_menu = fuente(72, True)
+        flotar = math.sin(self.t * 1.6) * 4
+        for i, linea in enumerate(("Escape del", "laberinto")):
+            y = 250 + i * 80 + flotar
+            sombra = f_menu.render(linea, True, (14, 9, 6))
+            txt = f_menu.render(linea, True, ORO)
+            s.blit(sombra, sombra.get_rect(center=(cx + 3, y + 4)))
+            s.blit(txt, txt.get_rect(center=(cx, y)))
+        sub = self.f_texto.render("Tres cámaras. Tres guardianes. Una salida.", True, CREMA_TENUE)
+        s.blit(sub, sub.get_rect(center=(cx, 380)))
+        # botón Jugar
+        r = self.boton_jugar.move(0, -int(3 * self.hover_jugar))
+        sombra = pygame.Surface(r.size, pygame.SRCALPHA)
+        pygame.draw.rect(sombra, (0, 0, 0, 110), sombra.get_rect(), border_radius=8)
+        s.blit(sombra, (r.x + 3, r.y + 6 + int(3 * self.hover_jugar)))
+        s.blit(self.cara_jugar, r)
+        if self.hover_jugar > 0.01:
+            luz = pygame.Surface(r.size, pygame.SRCALPHA)
+            luz.fill((255, 220, 150, int(34 * self.hover_jugar)))
+            s.blit(luz, r)
+        pygame.draw.rect(s, mezclar(ORO_OSC, ORO, self.hover_jugar), r, 3, border_radius=8)
+        txt = self.f_grande.render("Jugar", True, mezclar(CREMA_TENUE, CREMA, self.hover_jugar))
+        s.blit(self.f_grande.render("Jugar", True, (20, 14, 10)), txt.get_rect(center=(r.centerx + 2, r.centery + 2)))
+        s.blit(txt, txt.get_rect(center=r.center))
+        ayuda = self.f_peque.render("Enter o clic para comenzar  ·  F11 pantalla completa  ·  Esc salir", True, CREMA_TENUE)
+        s.blit(ayuda, ayuda.get_rect(center=(cx, ALTO - 48)))
+
     def dibujar(self):
         s = self.pantalla
         s.blit(self.fondo, (0, 0))
+        if self.en_menu:
+            self.dibujar_menu(s)
+            self.presentar()
+            return
         self.dibujar_tablero(s)
         self.dibujar_panel(s)
         self.dibujar_cierre(s)

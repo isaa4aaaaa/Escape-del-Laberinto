@@ -570,8 +570,12 @@ class Juego:
             if bloqueada:
                 color = mezclar(CREMA_TENUE, PIEDRA, 0.6)
             s.blit(self.f_media.render(romano, True, color), (r.x + 12, r.y + 10))
-            nombre = nombres[n] + (" (cerrada)" if bloqueada else "")
-            s.blit(self.f_peque.render(nombre, True, color), (r.x + 58, r.y + 16))
+            s.blit(self.f_peque.render(nombres[n], True, color), (r.x + 50, r.y + 16))
+            if bloqueada:
+                # candado: cuerpo + arco
+                cx, cy = r.right - 14, r.centery + 3
+                pygame.draw.arc(s, color, (cx - 6, cy - 14, 12, 14), 0, math.pi, 2)
+                pygame.draw.rect(s, color, (cx - 8, cy - 7, 16, 12), border_radius=2)
             if hecho:
                 pygame.draw.lines(s, ORO, False, [(r.right - 30, r.centery), (r.right - 24, r.centery + 6), (r.right - 14, r.centery - 6)], 3)
 

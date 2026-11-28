@@ -1,15 +1,17 @@
 # Música del juego
 
-Coloca aquí dos pistas (formato .ogg, .mp3 o .wav):
-
 - `menu.ogg`: suena en el menú principal.
 - `niveles.ogg`: suena durante las tres cámaras.
 
 Si falta alguna, el juego funciona igual, sin música.
 
-Pistas sugeridas con licencia CC0 (dominio público, sin atribución obligatoria) en OpenGameArt:
+## Créditos
 
-- Menú: "Whispers in the Fog" (Ruhinre): https://opengameart.org/content/whispers-in-the-fog
-- Niveles: "Spooky Dungeon" (Memoraphile), elegir la opción CC0: https://opengameart.org/content/spooky-dungeon
+- **menu.ogg**: "Whispers in the Fog", de Ruhinre. CC0 (dominio público).
+  https://opengameart.org/content/whispers-in-the-fog
+- **niveles.ogg**: "Spooky Dungeon", de Memoraphile @ You're Perfect Studio. Dominio público (CC0).
+  https://opengameart.org/content/spooky-dungeon
 
-Revisa la licencia de cada página antes de usarla y anota aquí la pista y su autor.
+## Efectos de sonido
+
+`sonidos/click.wav` se genera por síntesis con `python sonidos/generar_sonidos.py`, sin material de terceros.

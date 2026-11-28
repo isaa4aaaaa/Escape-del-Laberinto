@@ -32,6 +32,19 @@ DUR_PASO = 0.16  # segundos por movimiento
 # Si un archivo no existe, el juego funciona igual, en silencio.
 CARPETA_MUSICA = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "musica")
 VOLUMEN_MUSICA = 0.45
+CARPETA_SONIDOS = os.path.join(os.path.dirname(CARPETA_MUSICA), "sonidos")
+
+
+def cargar_sonido(nombre, volumen=0.8):
+    ruta = os.path.join(CARPETA_SONIDOS, nombre)
+    if not pygame.mixer.get_init() or not os.path.exists(ruta):
+        return None
+    try:
+        sonido = pygame.mixer.Sound(ruta)
+        sonido.set_volume(volumen)
+        return sonido
+    except pygame.error:
+        return None
 
 
 def reproducir_musica(pista):
@@ -333,6 +346,7 @@ class Juego:
             pygame.mixer.init()
         except pygame.error:
             pass
+        self.sonido_click = cargar_sonido("click.wav")
         self.poner_musica("menu")
 
     def poner_musica(self, pista):
@@ -341,6 +355,8 @@ class Juego:
             reproducir_musica(pista)
 
     def jugar(self):
+        if self.sonido_click:
+            self.sonido_click.play()
         self.en_menu = False
         self.completados.clear()
         self.cargar_nivel(1)

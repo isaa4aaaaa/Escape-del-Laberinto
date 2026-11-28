@@ -102,6 +102,38 @@ def paso_centinela():
     return muestras
 
 
+def campanas(notas, separacion, cola, brillo=1.0):
+    """Arpegio de campanas (fundamental + parciales) para fanfarrias cortas."""
+    dur = separacion * len(notas) + cola
+    muestras = [0.0] * int(FREC * dur)
+    for k, f in enumerate(notas):
+        inicio = int(FREC * separacion * k)
+        for i in range(int(FREC * cola)):
+            t = i / FREC
+            v = (math.sin(2 * math.pi * f * t)
+                 + 0.35 * brillo * math.sin(2 * math.pi * f * 2 * t)
+                 + 0.15 * brillo * math.sin(2 * math.pi * f * 3.01 * t))
+            muestras[inicio + i] += v * env(t, 0.004, 3.2)
+    return muestras
+
+
+def meta_nivel():
+    """Llegar a la salida de una cámara: arpegio ascendente (Do mayor)."""
+    return campanas([523.25, 659.25, 783.99, 1046.5], 0.09, 1.1)
+
+
+def meta_final():
+    """Salir del laberinto (cámara III): fanfarria más larga con acorde final."""
+    notas = [392.0, 523.25, 659.25, 783.99, 1046.5]
+    m = campanas(notas, 0.11, 1.8)
+    acorde = campanas([523.25, 659.25, 783.99], 0.0, 1.8, brillo=0.7)
+    inicio = int(FREC * 0.11 * len(notas))
+    m += [0.0] * max(0, inicio + len(acorde) - len(m))
+    for i, v in enumerate(acorde):
+        m[inicio + i] += v * 0.8
+    return m
+
+
 if __name__ == "__main__":
     sonidos = {
         "click.wav": click_jugar(),
@@ -109,6 +141,8 @@ if __name__ == "__main__":
         "paso_escarabajo.wav": paso_escarabajo(),
         "paso_estatua.wav": paso_estatua(),
         "paso_centinela.wav": paso_centinela(),
+        "meta.wav": meta_nivel(),
+        "meta_final.wav": meta_final(),
     }
     for nombre, muestras in sonidos.items():
         guardar(nombre, muestras)

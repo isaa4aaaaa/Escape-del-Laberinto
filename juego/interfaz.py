@@ -301,8 +301,25 @@ class Boton:
 
 
 # ------------------------------------------------------------------ juego
+def activar_dpi_nativo():
+    """En Windows con escala de pantalla (125 %, 150 %...) el sistema estira la
+    ventana y la imagen se ve borrosa. Declarar el proceso consciente del DPI
+    hace que pygame dibuje en píxeles reales, nítidos."""
+    if sys.platform != "win32":
+        return
+    try:
+        import ctypes
+        try:
+            ctypes.windll.shcore.SetProcessDpiAwareness(2)
+        except (AttributeError, OSError):
+            ctypes.windll.user32.SetProcessDPIAware()
+    except Exception:
+        pass
+
+
 class Juego:
     def __init__(self):
+        activar_dpi_nativo()
         pygame.init()
         pygame.display.set_caption("Escape del laberinto")
         # Se dibuja en un lienzo fijo y se escala a la ventana real.
@@ -318,6 +335,9 @@ class Juego:
         self.f_media = fuente(22, True)
         self.f_texto = fuente(18)
         self.f_peque = fuente(14)
+        self.f_ayuda_tit = fuente(30, True)
+        self.f_ayuda_enc = fuente(22, True)
+        self.f_ayuda = fuente(19)
         self.t = 0.0
         self.fondo = textura_piedra(ANCHO, ALTO, FONDO, 1, grietas=40)
         self.panel = textura_piedra(PANEL_W, ALTO, PIEDRA_OSC, 2, grietas=14)
@@ -353,6 +373,8 @@ class Juego:
             2: cargar_sonido("paso_estatua.wav", 0.7),
             3: cargar_sonido("paso_centinela.wav", 0.5),
         }
+        self.sonido_meta = cargar_sonido("meta.wav", 0.6)
+        self.sonido_final = cargar_sonido("meta_final.wav", 0.7)
         self.mostrar_ayuda = False
         self.poner_musica("menu")
 
@@ -432,6 +454,9 @@ class Juego:
         if self.jugador == self.nivel.salida:
             self.completados.add(self.nivel.numero)
             self.estado = "final" if self.nivel.numero == 3 else "victoria"
+            sonido = self.sonido_final if self.estado == "final" else self.sonido_meta
+            if sonido:
+                sonido.play()
             self.fin_t = 0.0
             self.mensaje = "¡Escapaste!"
             return True
@@ -738,48 +763,52 @@ class Juego:
 
     def dibujar_ayuda(self, s):
         velo = pygame.Surface((ANCHO, ALTO), pygame.SRCALPHA)
-        velo.fill((10, 7, 5, 120))
+        velo.fill((10, 7, 5, 130))
         s.blit(velo, (0, 0))
-        caja = pygame.Rect(0, 0, 600, 470)
-        caja.center = (TABLERO_X + TABLERO_LADO // 2, TABLERO_Y + TABLERO_LADO // 2 - 10)
-        panel = pygame.Surface(caja.size, pygame.SRCALPHA)
-        pygame.draw.rect(panel, (36, 26, 18, 215), panel.get_rect(), border_radius=10)
-        s.blit(panel, caja)
-        pygame.draw.rect(s, ORO, caja, 2, border_radius=10)
-        x, y = caja.x + 34, caja.y + 26
-        titulo = self.f_media.render("Cómo escapar del laberinto", True, ORO)
-        s.blit(titulo, titulo.get_rect(midtop=(caja.centerx, y)))
-        y += 48
         secciones = [
             ("Objetivo", [
                 "Lleva al explorador desde la esquina inferior izquierda",
-                "hasta la salida dorada (arriba a la derecha).",
+                "hasta la salida dorada, arriba a la derecha.",
                 "Si un guardián entra a tu casilla, te atrapa.",
             ]),
             ("Turnos", [
-                "Tú mueves primero una casilla; luego se mueve el guardián.",
+                "Tú mueves primero una casilla; después se mueve el guardián.",
                 "Los bloques de piedra no se pueden atravesar.",
             ]),
             ("Controles", [
-                "Flechas o WASD: moverte arriba, abajo, izquierda, derecha",
-                "U: deshacer jugada    R: reiniciar cámara",
-                "F11: pantalla completa    Esc: salir",
+                "Flechas o WASD: moverte en las cuatro direcciones",
+                "U: deshacer jugada   ·   R: reiniciar cámara",
+                "F11: pantalla completa   ·   Esc: salir",
             ]),
             ("Cámaras", [
                 "I: escarabajo (A*)  ·  II: estatua (alfa-beta)  ·  III: centinela",
                 "Supera las tres en orden para salir del laberinto.",
             ]),
         ]
+        alto_linea, alto_enc, sep = 26, 30, 14
+        alto = 30 + 40 + 22 + 68
+        alto += sum(alto_enc + alto_linea * len(l) + sep for _, l in secciones)
+        zona = pygame.Rect(PANEL_W, 0, ANCHO - PANEL_W, ALTO)
+        caja = pygame.Rect(0, 0, 660, alto)
+        caja.center = zona.center
+        panel = pygame.Surface(caja.size, pygame.SRCALPHA)
+        pygame.draw.rect(panel, (34, 24, 17, 222), panel.get_rect(), border_radius=12)
+        s.blit(panel, caja)
+        pygame.draw.rect(s, ORO, caja, 2, border_radius=12)
+        x, y = caja.x + 40, caja.y + 30
+        titulo = self.f_ayuda_tit.render("Cómo escapar del laberinto", True, ORO)
+        s.blit(titulo, titulo.get_rect(midtop=(caja.centerx, y)))
+        y += 40 + 22
         for encabezado, lineas in secciones:
-            s.blit(self.f_texto.render(encabezado, True, ORO), (x, y))
-            y += 24
+            s.blit(self.f_ayuda_enc.render(encabezado, True, ORO), (x, y))
+            y += alto_enc
             for linea in lineas:
-                s.blit(self.f_peque.render(linea, True, CREMA), (x + 12, y))
-                y += 19
-            y += 10
+                s.blit(self.f_ayuda.render(linea, True, CREMA), (x + 16, y))
+                y += alto_linea
+            y += sep
         brillo = 0.5 + 0.5 * math.sin(self.t * 3)
-        pie = self.f_texto.render("Pulsa Enter para comenzar", True, mezclar(CREMA_TENUE, ORO, brillo))
-        s.blit(pie, pie.get_rect(midbottom=(caja.centerx, caja.bottom - 18)))
+        pie = self.f_ayuda_enc.render("Pulsa Enter para comenzar", True, mezclar(CREMA_TENUE, ORO, brillo))
+        s.blit(pie, pie.get_rect(midbottom=(caja.centerx, caja.bottom - 24)))
 
     def dibujar(self):
         s = self.pantalla

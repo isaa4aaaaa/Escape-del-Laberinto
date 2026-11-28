@@ -47,7 +47,7 @@ def cargar_sonido(nombre, volumen=0.8):
         return None
 
 
-def reproducir_musica(pista):
+def reproducir_musica(pista, repetir=True):
     if not pygame.mixer.get_init():
         return
     for ext in ("ogg", "mp3", "wav"):
@@ -56,7 +56,7 @@ def reproducir_musica(pista):
             try:
                 pygame.mixer.music.load(ruta)
                 pygame.mixer.music.set_volume(VOLUMEN_MUSICA)
-                pygame.mixer.music.play(-1, fade_ms=800)
+                pygame.mixer.music.play(-1 if repetir else 0, fade_ms=800)
             except pygame.error:
                 pass
             return
@@ -188,6 +188,30 @@ def construir_friso(ancho, semilla):
                 pygame.draw.circle(sup, color, (x + 9 + d, cy + d), 2)
         x += 34
     pygame.draw.line(sup, tinta, (0, alto - 1), (ancho, alto - 1), 2)
+    return sup
+
+
+# ------------------------------------------------------------------ iluminación
+OSCURIDAD = 150  # opacidad de la penumbra (0-255): oscuro, pero todo sigue visible
+
+
+def gradiente_radial(radio, color, alfa_max, curva=1.6):
+    """Círculo con alfa que cae suavemente del centro al borde."""
+    sup = pygame.Surface((radio * 2, radio * 2), pygame.SRCALPHA)
+    for r in range(radio, 0, -2):
+        a = alfa_max * (1 - r / radio) ** curva
+        pygame.draw.circle(sup, (*color, int(a)), (radio, radio), r)
+    return sup
+
+
+def brillo_radial(radio, color, intensidad, curva=1.8):
+    """Halo para sumar luz (BLEND_RGB_ADD): el degradado va en el color, sobre negro,
+    porque la suma de color ignora el canal alfa."""
+    sup = pygame.Surface((radio * 2, radio * 2))
+    sup.fill((0, 0, 0))
+    for r in range(radio, 0, -1):
+        k = intensidad * (1 - r / radio) ** curva
+        pygame.draw.circle(sup, tuple(int(c * k) for c in color), (radio, radio), r)
     return sup
 
 
@@ -374,14 +398,37 @@ class Juego:
             3: cargar_sonido("paso_centinela.wav", 0.5),
         }
         self.sonido_meta = cargar_sonido("meta.wav", 0.6)
-        self.sonido_final = cargar_sonido("meta_final.wav", 0.7)
         self.mostrar_ayuda = False
+        # iluminación precalculada
+        self.oscuridad = pygame.Surface((TABLERO_LADO, TABLERO_LADO), pygame.SRCALPHA)
+        self.luz_antorcha = gradiente_radial(190, (0, 0, 0), 255, 1.1)
+        self.luz_media = gradiente_radial(110, (0, 0, 0), 230, 1.2)
+        self.luz_chica = gradiente_radial(60, (0, 0, 0), 200, 1.2)
+        self.calor_antorcha = brillo_radial(170, (255, 150, 60), 0.32)
+        self.calor_oro = brillo_radial(70, (255, 200, 90), 0.35)
+        self.halo_rojo = brillo_radial(22, (255, 50, 25), 0.9, 2.2)
+        self.halo_verde = brillo_radial(12, (120, 255, 140), 0.55, 2.2)
+        self.halo_farol = brillo_radial(80, (255, 190, 90), 0.3)
+        rnd = random.Random(5)
+        self.confeti = [
+            (rnd.uniform(0, ANCHO), rnd.uniform(-ALTO, 0), rnd.uniform(60, 160),
+             rnd.uniform(-30, 30), rnd.uniform(0, 6.28),
+             rnd.choice((ORO, CREMA, TURQUESA, PELIGRO, (150, 200, 110))))
+            for _ in range(110)
+        ]
         self.poner_musica("menu")
 
     def poner_musica(self, pista):
         if pista != self.pista:
             self.pista = pista
             reproducir_musica(pista)
+
+    def volver_menu(self):
+        self.en_menu = True
+        self.mostrar_ayuda = False
+        self.completados.clear()
+        self.cargar_nivel(1)
+        self.poner_musica("menu")
 
     def jugar(self):
         if self.sonido_click:
@@ -454,9 +501,11 @@ class Juego:
         if self.jugador == self.nivel.salida:
             self.completados.add(self.nivel.numero)
             self.estado = "final" if self.nivel.numero == 3 else "victoria"
-            sonido = self.sonido_final if self.estado == "final" else self.sonido_meta
-            if sonido:
-                sonido.play()
+            if self.estado == "final":
+                self.pista = "celebracion"
+                reproducir_musica("celebracion", repetir=False)
+            elif self.sonido_meta:
+                self.sonido_meta.play()
             self.fin_t = 0.0
             self.mensaje = "¡Escapaste!"
             return True
@@ -477,6 +526,9 @@ class Juego:
             (n for n, r in self.rects_camaras.items() if r.collidepoint(raton)),
             None,
         )
+        if self.estado == "final" and self.fin_t > 16:
+            self.volver_menu()
+            return
         if self.estado == "anim_jugador":
             a, b, p = self.anim_j
             p += dt / DUR_PASO
@@ -591,8 +643,7 @@ class Juego:
         elif self.estado == "derrota":
             self.reiniciar()
         elif self.estado == "final":
-            self.completados.clear()
-            self.cargar_nivel(1)
+            self.volver_menu()
 
     # ---------------------------------------------------------- dibujo
     def pos_visual(self, anim, actual):
@@ -687,6 +738,7 @@ class Juego:
                    (gy, lambda: GUARDIANES[self.nivel.numero](s, gx, gy, self.t))]
         for _, d in sorted(dibujos, key=lambda x: x[0]):
             d()
+        self.dibujar_iluminacion(s, (jx, jy), (gx, gy))
         # barra de estado bajo el tablero
         y = TABLERO_Y + TABLERO_LADO + 22
         titulo = self.f_media.render(f"Cámara {self.nivel.numero}: {self.nivel.nombre}", True, CREMA)
@@ -700,8 +752,86 @@ class Juego:
         accion_sup = self.f_peque.render(f"Agente: {accion_texto}", True, color_accion)
         s.blit(accion_sup, (TABLERO_X + TABLERO_LADO + 12 - accion_sup.get_width(), y + 32))
 
+    def dibujar_iluminacion(self, s, jugador, guardian):
+        """Penumbra sobre el tablero; la antorcha del jugador abre un círculo de luz."""
+        ox, oy = TABLERO_X, TABLERO_Y
+        osc = self.oscuridad
+        osc.fill((6, 4, 3, OSCURIDAD))
+        # parpadeo de la llama
+        k = 1 + 0.05 * math.sin(self.t * 9) + 0.03 * math.sin(self.t * 23)
+        lado = int(380 * k)
+        luz = pygame.transform.smoothscale(self.luz_antorcha, (lado, lado))
+        jx, jy = jugador[0] - ox + 14, jugador[1] - oy - 12  # centrada en la llama
+        osc.blit(luz, luz.get_rect(center=(jx, jy)), special_flags=pygame.BLEND_RGBA_SUB)
+        # la salida dorada brilla un poco
+        sx, sy = celda_a_px(self.nivel.salida)
+        osc.blit(self.luz_chica, self.luz_chica.get_rect(center=(sx - ox, sy - oy)),
+                 special_flags=pygame.BLEND_RGBA_SUB)
+        # el farol del centinela (nivel 3) también ilumina
+        gx, gy = guardian[0] - ox, guardian[1] - oy
+        if self.nivel.numero == 3:
+            osc.blit(self.luz_media, self.luz_media.get_rect(center=(gx + 12, gy - 12)),
+                     special_flags=pygame.BLEND_RGBA_SUB)
+        s.blit(osc, (ox, oy))
+        # calidez de la luz (suma de color)
+        s.blit(self.calor_antorcha, self.calor_antorcha.get_rect(center=(jx + ox, jy + oy)),
+               special_flags=pygame.BLEND_RGB_ADD)
+        s.blit(self.calor_oro, self.calor_oro.get_rect(center=(sx, sy)),
+               special_flags=pygame.BLEND_RGB_ADD)
+        # brillos propios de cada guardián, visibles en la oscuridad
+        gx, gy = guardian
+        pulso = 0.5 + 0.5 * math.sin(self.t * 4)
+        if self.nivel.numero == 1:
+            for dx in (-2, 2):
+                s.blit(self.halo_verde, self.halo_verde.get_rect(center=(gx + dx, gy - 13)),
+                       special_flags=pygame.BLEND_RGB_ADD)
+                pygame.draw.circle(s, (255, 230, 120), (int(gx + dx), int(gy - 13)), 1)
+        elif self.nivel.numero == 2:
+            halo = self.halo_rojo.copy()
+            v = int(140 + 115 * pulso)
+            halo.fill((v, v, v), special_flags=pygame.BLEND_RGB_MULT)
+            for dx in (-3, 3):
+                s.blit(halo, halo.get_rect(center=(gx + dx, gy - 6)),
+                       special_flags=pygame.BLEND_RGB_ADD)
+                pygame.draw.circle(s, (255, int(80 + 100 * pulso), 60), (int(gx + dx), int(gy - 6)), 2)
+        else:
+            s.blit(self.halo_farol, self.halo_farol.get_rect(center=(gx + 12, gy - 12)),
+                   special_flags=pygame.BLEND_RGB_ADD)
+
+    def dibujar_final(self, s):
+        k = ease_out(min(1.0, self.fin_t / 0.6))
+        velo = pygame.Surface((ANCHO, ALTO), pygame.SRCALPHA)
+        velo.fill((10, 7, 5, int(200 * k)))
+        s.blit(velo, (0, 0))
+        for x0, y0, vel, deriva, fase, color in self.confeti:
+            y = (y0 + vel * self.fin_t) % (ALTO + 40) - 20
+            x = x0 + deriva * math.sin(self.fin_t * 1.5 + fase)
+            ancho = 3 + 3 * abs(math.sin(self.fin_t * 4 + fase))
+            pygame.draw.rect(s, color, (int(x), int(y), int(ancho), 9))
+        cx = ANCHO // 2
+        caja = pygame.Rect(0, 0, 620, 300)
+        caja.center = (cx, ALTO // 2 + int((1 - k) * 30))
+        cara = textura_piedra(caja.w, caja.h, PIEDRA, 91, grietas=5)
+        cara.set_alpha(int(240 * k))
+        s.blit(cara, caja)
+        pygame.draw.rect(s, ORO, caja, 3, border_radius=6)
+        textos = [
+            (self.f_ayuda_tit, "¡JUEGO COMPLETADO!", ORO, 66),
+            (self.f_grande, "¡Felicidades!", CREMA, 134),
+            (self.f_ayuda, "Escapaste de las tres cámaras del laberinto", CREMA_TENUE, 196),
+            (self.f_texto, "Enter: volver al menú",
+             mezclar(CREMA_TENUE, ORO, 0.5 + 0.5 * math.sin(self.t * 3)), 254),
+        ]
+        for f, texto, color, dy in textos:
+            img = f.render(texto, True, color)
+            img.set_alpha(int(255 * k))
+            s.blit(img, img.get_rect(center=(cx, caja.y + dy)))
+
     def dibujar_cierre(self, s):
-        if self.estado not in ("victoria", "derrota", "final"):
+        if self.estado == "final":
+            self.dibujar_final(s)
+            return
+        if self.estado not in ("victoria", "derrota"):
             return
         k = ease_out(min(1.0, self.fin_t / 0.35))
         velo = pygame.Surface((ANCHO, ALTO), pygame.SRCALPHA)

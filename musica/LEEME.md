@@ -15,3 +15,5 @@ Si falta alguna, el juego funciona igual, sin música.
 ## Efectos de sonido
 
 Los efectos de `sonidos/` (clic, pasos, llegada a la meta) se generan por síntesis con `python sonidos/generar_sonidos.py`, sin material de terceros.
+
+- **celebracion.wav**: música de juego completado, compuesta por síntesis en `sonidos/generar_sonidos.py` (sin material de terceros).

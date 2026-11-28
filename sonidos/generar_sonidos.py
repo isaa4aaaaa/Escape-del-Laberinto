@@ -14,8 +14,12 @@ CARPETA = os.path.dirname(os.path.abspath(__file__))
 
 
 def guardar(nombre, muestras):
+    guardar_en(os.path.join(CARPETA, nombre), muestras)
+
+
+def guardar_en(ruta, muestras):
     pico = max(1e-9, max(abs(m) for m in muestras))
-    with wave.open(os.path.join(CARPETA, nombre), "wb") as w:
+    with wave.open(ruta, "wb") as w:
         w.setnchannels(1)
         w.setsampwidth(2)
         w.setframerate(FREC)
@@ -122,15 +126,54 @@ def meta_nivel():
     return campanas([523.25, 659.25, 783.99, 1046.5], 0.09, 1.1)
 
 
-def meta_final():
-    """Salir del laberinto (cámara III): fanfarria más larga con acorde final."""
-    notas = [392.0, 523.25, 659.25, 783.99, 1046.5]
-    m = campanas(notas, 0.11, 1.8)
-    acorde = campanas([523.25, 659.25, 783.99], 0.0, 1.8, brillo=0.7)
-    inicio = int(FREC * 0.11 * len(notas))
-    m += [0.0] * max(0, inicio + len(acorde) - len(m))
-    for i, v in enumerate(acorde):
-        m[inicio + i] += v * 0.8
+def nota(f, dur, vol=1.0, tipo="campana"):
+    m = []
+    for i in range(int(FREC * dur)):
+        t = i / FREC
+        if tipo == "bajo":
+            v = math.sin(2 * math.pi * f * t) + 0.3 * math.sin(2 * math.pi * f * 2 * t)
+            v *= env(t, 0.01, 2.5)
+        else:
+            v = (math.sin(2 * math.pi * f * t) + 0.3 * math.sin(2 * math.pi * f * 2 * t)
+                 + 0.12 * math.sin(2 * math.pi * f * 3.01 * t)) * env(t, 0.004, 3.5)
+        m.append(v * vol)
+    return m
+
+
+def mezclar_en(dest, src, inicio):
+    i0 = int(FREC * inicio)
+    if i0 + len(src) > len(dest):
+        dest.extend([0.0] * (i0 + len(src) - len(dest)))
+    for i, v in enumerate(src):
+        dest[i0 + i] += v
+
+
+def celebracion():
+    """Música de juego completado: fanfarria + melodía alegre con bajo (~11 s)."""
+    F = {"G3": 196.0, "C4": 261.63, "D4": 293.66, "E4": 329.63, "F4": 349.23, "G4": 392.0,
+         "A4": 440.0, "B4": 493.88, "C5": 523.25, "D5": 587.33, "E5": 659.25, "G5": 783.99,
+         "C3": 130.81, "F3": 174.61, "A3": 220.0}
+    pulso = 0.2
+    melodia = [
+        ("G4", 1), ("C5", 1), ("E5", 1), ("G5", 3),
+        ("E5", 1), ("G5", 4), (None, 1),
+        ("C5", 1), ("D5", 1), ("E5", 2), ("C5", 1), ("D5", 1), ("E5", 2),
+        ("F4", 1), ("A4", 1), ("C5", 2), ("D5", 1), ("C5", 1), ("A4", 2),
+        ("G4", 1), ("B4", 1), ("D5", 2), ("G5", 1), ("F4", 1), ("D5", 2),
+        ("E5", 1), ("D5", 1), ("C5", 1), ("G4", 1), ("C5", 6),
+    ]
+    bajos = ["C3", "C3", "C3", "C3", "C3", "F3", "F3", "G3", "G3", "C3", "C3"]
+    m = []
+    t = 0.0
+    for n, d in melodia:
+        if n:
+            mezclar_en(m, nota(F[n], d * pulso + 0.9, 0.55), t)
+        t += d * pulso
+    for k, b in enumerate(bajos):
+        mezclar_en(m, nota(F[b], 4 * pulso + 0.4, 0.5, "bajo"), k * 4 * pulso)
+    mezclar_en(m, nota(F["C4"], 2.0, 0.3), t - 6 * pulso)
+    mezclar_en(m, nota(F["E4"], 2.0, 0.3), t - 6 * pulso)
+    mezclar_en(m, nota(F["G4"], 2.0, 0.3), t - 6 * pulso)
     return m
 
 
@@ -142,8 +185,11 @@ if __name__ == "__main__":
         "paso_estatua.wav": paso_estatua(),
         "paso_centinela.wav": paso_centinela(),
         "meta.wav": meta_nivel(),
-        "meta_final.wav": meta_final(),
     }
     for nombre, muestras in sonidos.items():
         guardar(nombre, muestras)
         print(f"Generado sonidos/{nombre}")
+    # La música de celebración va con las demás pistas del juego.
+    ruta = os.path.join(os.path.dirname(CARPETA), "musica", "celebracion.wav")
+    guardar_en(ruta, celebracion())
+    print("Generado musica/celebracion.wav")

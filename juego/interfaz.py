@@ -347,6 +347,13 @@ class Juego:
         except pygame.error:
             pass
         self.sonido_click = cargar_sonido("click.wav")
+        self.sonido_paso = cargar_sonido("paso_jugador.wav", 0.5)
+        self.sonidos_guardian = {
+            1: cargar_sonido("paso_escarabajo.wav", 0.55),
+            2: cargar_sonido("paso_estatua.wav", 0.7),
+            3: cargar_sonido("paso_centinela.wav", 0.5),
+        }
+        self.mostrar_ayuda = False
         self.poner_musica("menu")
 
     def poner_musica(self, pista):
@@ -360,6 +367,7 @@ class Juego:
         self.en_menu = False
         self.completados.clear()
         self.cargar_nivel(1)
+        self.mostrar_ayuda = True
         self.poner_musica("niveles")
 
     # ---------------------------------------------------------- estado
@@ -391,7 +399,7 @@ class Juego:
         sys.exit()
 
     def mover_jugador(self, direccion):
-        if self.estado != "jugador":
+        if self.estado != "jugador" or self.mostrar_ayuda:
             return
         dx, dy = MOVIMIENTOS[direccion]
         destino = (self.jugador[0] + dx, self.jugador[1] + dy)
@@ -399,6 +407,8 @@ class Juego:
             self.mensaje = "La piedra no cede por ahí."
             return
         self.historial.append((self.jugador, self.agente, copy.deepcopy(self.memoria), self.turno))
+        if self.sonido_paso:
+            self.sonido_paso.play()
         self.anim_j = (self.jugador, destino, 0.0)
         self.jugador = destino
         self.estado = "anim_jugador"
@@ -407,6 +417,9 @@ class Juego:
         nuevo = mover_agente(self.nivel, self.agente, self.jugador, self.memoria)
         if nuevo != self.agente and nuevo not in self.nivel.vecinos(self.agente):
             raise ValueError(f"Movimiento inválido del agente: {self.agente} -> {nuevo}")
+        sonido = self.sonidos_guardian.get(self.nivel.numero)
+        if sonido and nuevo != self.agente:
+            sonido.play()
         self.anim_a = (self.agente, nuevo, 0.0)
         self.agente = nuevo
         self.estado = "anim_agente"
@@ -469,6 +482,8 @@ class Juego:
                 self.salir()
             elif self.en_menu:
                 self.eventos_menu(e)
+            elif self.mostrar_ayuda:
+                self.eventos_ayuda(e)
             elif e.type == pygame.KEYDOWN:
                 if e.key == pygame.K_F11 or (e.key == pygame.K_RETURN and e.mod & pygame.KMOD_ALT):
                     self.alternar_completa()
@@ -532,6 +547,18 @@ class Juego:
         elif e.type == pygame.MOUSEBUTTONUP and e.button == 1:
             if self.boton_jugar.collidepoint(self.a_lienzo(e.pos)):
                 self.jugar()
+
+    def eventos_ayuda(self, e):
+        if e.type != pygame.KEYDOWN:
+            return
+        if e.key == pygame.K_F11 or (e.key == pygame.K_RETURN and e.mod & pygame.KMOD_ALT):
+            self.alternar_completa()
+        elif e.key == pygame.K_ESCAPE and self.completa:
+            self.alternar_completa()
+        elif e.key in (pygame.K_RETURN, pygame.K_KP_ENTER):
+            self.mostrar_ayuda = False
+            if self.sonido_click:
+                self.sonido_click.play()
 
     def continuar(self):
         if self.estado == "victoria":
@@ -709,6 +736,51 @@ class Juego:
         ayuda = self.f_peque.render("Enter o clic para comenzar  ·  F11 pantalla completa  ·  Esc salir", True, CREMA_TENUE)
         s.blit(ayuda, ayuda.get_rect(center=(cx, ALTO - 48)))
 
+    def dibujar_ayuda(self, s):
+        velo = pygame.Surface((ANCHO, ALTO), pygame.SRCALPHA)
+        velo.fill((10, 7, 5, 120))
+        s.blit(velo, (0, 0))
+        caja = pygame.Rect(0, 0, 600, 470)
+        caja.center = (TABLERO_X + TABLERO_LADO // 2, TABLERO_Y + TABLERO_LADO // 2 - 10)
+        panel = pygame.Surface(caja.size, pygame.SRCALPHA)
+        pygame.draw.rect(panel, (36, 26, 18, 215), panel.get_rect(), border_radius=10)
+        s.blit(panel, caja)
+        pygame.draw.rect(s, ORO, caja, 2, border_radius=10)
+        x, y = caja.x + 34, caja.y + 26
+        titulo = self.f_media.render("Cómo escapar del laberinto", True, ORO)
+        s.blit(titulo, titulo.get_rect(midtop=(caja.centerx, y)))
+        y += 48
+        secciones = [
+            ("Objetivo", [
+                "Lleva al explorador desde la esquina inferior izquierda",
+                "hasta la salida dorada (arriba a la derecha).",
+                "Si un guardián entra a tu casilla, te atrapa.",
+            ]),
+            ("Turnos", [
+                "Tú mueves primero una casilla; luego se mueve el guardián.",
+                "Los bloques de piedra no se pueden atravesar.",
+            ]),
+            ("Controles", [
+                "Flechas o WASD: moverte arriba, abajo, izquierda, derecha",
+                "U: deshacer jugada    R: reiniciar cámara",
+                "F11: pantalla completa    Esc: salir",
+            ]),
+            ("Cámaras", [
+                "I: escarabajo (A*)  ·  II: estatua (alfa-beta)  ·  III: centinela",
+                "Supera las tres en orden para salir del laberinto.",
+            ]),
+        ]
+        for encabezado, lineas in secciones:
+            s.blit(self.f_texto.render(encabezado, True, ORO), (x, y))
+            y += 24
+            for linea in lineas:
+                s.blit(self.f_peque.render(linea, True, CREMA), (x + 12, y))
+                y += 19
+            y += 10
+        brillo = 0.5 + 0.5 * math.sin(self.t * 3)
+        pie = self.f_texto.render("Pulsa Enter para comenzar", True, mezclar(CREMA_TENUE, ORO, brillo))
+        s.blit(pie, pie.get_rect(midbottom=(caja.centerx, caja.bottom - 18)))
+
     def dibujar(self):
         s = self.pantalla
         s.blit(self.fondo, (0, 0))
@@ -719,6 +791,8 @@ class Juego:
         self.dibujar_tablero(s)
         self.dibujar_panel(s)
         self.dibujar_cierre(s)
+        if self.mostrar_ayuda:
+            self.dibujar_ayuda(s)
         self.presentar()
 
     # ---------------------------------------------------------- ventana

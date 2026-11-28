@@ -14,4 +14,4 @@ Si falta alguna, el juego funciona igual, sin música.
 
 ## Efectos de sonido
 
-`sonidos/click.wav` se genera por síntesis con `python sonidos/generar_sonidos.py`, sin material de terceros.
+Los efectos de `sonidos/` (clic, pasos del jugador y de cada guardián) se generan por síntesis con `python sonidos/generar_sonidos.py`, sin material de terceros.

@@ -44,6 +44,72 @@ def click_jugar():
     return muestras
 
 
+def env(t, ataque, caida):
+    return min(1, t / ataque) * math.exp(-t * caida)
+
+
+def paso_jugador():
+    """Paso suave sobre arena: ruido filtrado corto con un leve golpe."""
+    rnd = random.Random(11)
+    muestras, lp = [], 0.0
+    for i in range(int(FREC * 0.16)):
+        t = i / FREC
+        lp = lp * 0.6 + rnd.uniform(-1, 1) * 0.4
+        golpe = math.sin(2 * math.pi * 110 * t) * env(t, 0.002, 40)
+        muestras.append(lp * env(t, 0.003, 35) + golpe * 0.6)
+    return muestras
+
+
+def paso_escarabajo():
+    """Nivel 1: patitas rápidas (tres chasquidos secos)."""
+    rnd = random.Random(21)
+    muestras = []
+    for i in range(int(FREC * 0.22)):
+        t = i / FREC
+        v = 0.0
+        for k, inicio in enumerate((0.0, 0.055, 0.11)):
+            tt = t - inicio
+            if tt >= 0:
+                v += rnd.uniform(-1, 1) * env(tt, 0.001, 90) * (1 - 0.2 * k)
+                v += math.sin(2 * math.pi * 1800 * tt) * env(tt, 0.001, 120) * 0.3
+        muestras.append(v)
+    return muestras
+
+
+def paso_estatua():
+    """Nivel 2: piedra que se arrastra y golpea (grave y pesado)."""
+    rnd = random.Random(31)
+    muestras, lp = [], 0.0
+    for i in range(int(FREC * 0.45)):
+        t = i / FREC
+        lp = lp * 0.93 + rnd.uniform(-1, 1) * 0.07
+        arrastre = lp * 4 * (min(1, t / 0.05)) * math.exp(-t * 7)
+        golpe = math.sin(2 * math.pi * (55 + 40 * math.exp(-t * 25)) * t) * env(t, 0.004, 9)
+        muestras.append(arrastre + golpe)
+    return muestras
+
+
+def paso_centinela():
+    """Nivel 3: paso metálico con tintineo del farol."""
+    rnd = random.Random(41)
+    muestras = []
+    for i in range(int(FREC * 0.35)):
+        t = i / FREC
+        golpe = rnd.uniform(-1, 1) * env(t, 0.002, 45) * 0.7
+        golpe += math.sin(2 * math.pi * 140 * t) * env(t, 0.002, 30)
+        tin = sum(a * math.sin(2 * math.pi * f * t) for f, a in ((2100, 0.3), (3170, 0.2)))
+        muestras.append(golpe + tin * env(t, 0.002, 12))
+    return muestras
+
+
 if __name__ == "__main__":
-    guardar("click.wav", click_jugar())
-    print("Generado sonidos/click.wav")
+    sonidos = {
+        "click.wav": click_jugar(),
+        "paso_jugador.wav": paso_jugador(),
+        "paso_escarabajo.wav": paso_escarabajo(),
+        "paso_estatua.wav": paso_estatua(),
+        "paso_centinela.wav": paso_centinela(),
+    }
+    for nombre, muestras in sonidos.items():
+        guardar(nombre, muestras)
+        print(f"Generado sonidos/{nombre}")

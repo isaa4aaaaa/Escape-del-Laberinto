@@ -388,13 +388,46 @@ def dibujar_sombra(sup, cx, cy, w=30):
 
 
 def dibujar_explorador(sup, cx, cy, t):
+    """Aventurero: sombrero fedora, chaqueta de cuero, morral, látigo y antorcha."""
     dibujar_sombra(sup, cx, cy)
     cx, cy = int(cx), int(cy)
-    pygame.draw.polygon(sup, TURQUESA, [(cx - 12, cy + 17), (cx + 12, cy + 17), (cx + 7, cy - 4), (cx - 7, cy - 4)])
-    pygame.draw.polygon(sup, mezclar(TURQUESA, (0, 0, 0), 0.3), [(cx - 12, cy + 17), (cx + 12, cy + 17), (cx + 7, cy - 4), (cx - 7, cy - 4)], 2)
-    pygame.draw.circle(sup, (214, 170, 128), (cx, cy - 10), 8)
-    pygame.draw.arc(sup, mezclar(TURQUESA, (0, 0, 0), 0.2), (cx - 10, cy - 20, 20, 20), 0, math.pi, 4)
-    # antorcha con llama viva
+    cuero = (122, 74, 40)
+    cuero_osc = (82, 48, 26)
+    caqui = (176, 152, 104)
+    piel = (214, 168, 124)
+    fieltro = (120, 88, 56)
+    fieltro_osc = (78, 56, 34)
+    # piernas (pantalón caqui) y botas
+    for dx in (-5, 2):
+        pygame.draw.rect(sup, caqui, (cx + dx, cy + 6, 5, 9))
+        pygame.draw.rect(sup, (58, 38, 24), (cx + dx - 1, cy + 14, 7, 4), border_radius=1)
+    # chaqueta de cuero
+    torso = [(cx - 9, cy + 8), (cx + 9, cy + 8), (cx + 7, cy - 4), (cx - 7, cy - 4)]
+    pygame.draw.polygon(sup, cuero, torso)
+    pygame.draw.polygon(sup, cuero_osc, torso, 1)
+    pygame.draw.line(sup, cuero_osc, (cx, cy - 3), (cx, cy + 8), 1)  # cierre
+    pygame.draw.polygon(sup, (226, 212, 176), [(cx - 3, cy - 4), (cx + 3, cy - 4), (cx, cy + 1)])  # camisa
+    # cinturón con látigo enrollado
+    pygame.draw.line(sup, (48, 32, 20), (cx - 9, cy + 6), (cx + 9, cy + 6), 2)
+    pygame.draw.circle(sup, (70, 44, 24), (cx - 8, cy + 8), 4, 2)
+    pygame.draw.circle(sup, (70, 44, 24), (cx - 8, cy + 8), 2, 1)
+    # correa y morral
+    pygame.draw.line(sup, (150, 124, 84), (cx - 6, cy - 4), (cx + 7, cy + 7), 2)
+    pygame.draw.rect(sup, (150, 124, 84), (cx + 5, cy + 5, 6, 6), border_radius=1)
+    # brazo con la antorcha
+    pygame.draw.line(sup, cuero, (cx + 7, cy - 2), (cx + 12, cy + 5), 3)
+    # cabeza
+    pygame.draw.circle(sup, piel, (cx, cy - 10), 6)
+    pygame.draw.arc(sup, (110, 80, 60), (cx - 4, cy - 10, 8, 6), math.pi, 2 * math.pi, 1)  # barba de días
+    for dx in (-2, 2):
+        pygame.draw.circle(sup, (40, 28, 20), (cx + dx, cy - 11), 1)
+    # sombrero fedora: ala ancha + copa con cinta
+    pygame.draw.ellipse(sup, fieltro_osc, (cx - 12, cy - 17, 24, 7))
+    pygame.draw.ellipse(sup, fieltro, (cx - 11, cy - 17, 22, 6))
+    pygame.draw.rect(sup, fieltro, (cx - 6, cy - 23, 12, 7), border_radius=3)
+    pygame.draw.line(sup, fieltro_osc, (cx, cy - 23), (cx, cy - 20), 1)  # pliegue de la copa
+    pygame.draw.rect(sup, (52, 34, 22), (cx - 6, cy - 18, 12, 2))  # cinta
+    # antorcha con llama viva (misma posición: la iluminación se centra en ella)
     pygame.draw.line(sup, (92, 60, 32), (cx + 12, cy + 8), (cx + 16, cy - 10), 3)
     f = math.sin(t * 14) * 1.5
     pygame.draw.circle(sup, (240, 120, 40), (cx + 16, int(cy - 14 + f / 2)), 5)

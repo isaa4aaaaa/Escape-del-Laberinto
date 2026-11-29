@@ -155,7 +155,172 @@ def construir_tablero(nivel):
         tope = textura_piedra(CELDA - 4, CELDA - 16, BLOQUE_TOPE, x * 17 + y * 3, grietas=1)
         sup.blit(tope, (px + 2, py + 2))
         pygame.draw.rect(sup, mezclar(BLOQUE, (0, 0, 0), 0.35), (px + 2, py + 2, CELDA - 4, CELDA - 4), 1)
+    decorar_tablero(sup, nivel)
     return sup
+
+
+# ------------------------------------------------------------------ decoración
+# Adornos sólo visuales sobre el piso (no afectan al juego): cada cámara se
+# ambienta según su guardián.
+
+def _telarana(sup, cx, cy, radio, dir_x, dir_y):
+    """Telaraña anclada en una esquina (cx, cy) que se abre hacia (dir_x, dir_y)."""
+    hilo = (240, 236, 226, 200)
+    capa = pygame.Surface((CELDA * 2, CELDA * 2), pygame.SRCALPHA)
+    ox, oy = CELDA, CELDA
+    angulo0 = math.atan2(dir_y, dir_x) - math.pi / 4
+    rayos = [angulo0 + k * (math.pi / 2) / 4 for k in range(5)]
+    for a in rayos:
+        pygame.draw.line(capa, hilo, (ox, oy), (ox + radio * math.cos(a), oy + radio * math.sin(a)), 1)
+    for frac in (0.35, 0.6, 0.85):
+        puntos = [(ox + radio * frac * math.cos(a), oy + radio * frac * math.sin(a)) for a in rayos]
+        pygame.draw.lines(capa, hilo, False, puntos, 1)
+    sup.blit(capa, (cx - ox, cy - oy))
+
+
+def _huevos(sup, cx, cy, rnd):
+    for _ in range(rnd.randint(3, 5)):
+        x = cx + rnd.randint(-8, 8)
+        y = cy + rnd.randint(-6, 6)
+        pygame.draw.ellipse(sup, (226, 220, 196), (x - 4, y - 3, 8, 6))
+        pygame.draw.ellipse(sup, (180, 172, 146), (x - 4, y - 3, 8, 6), 1)
+
+
+def _hueso(sup, cx, cy, rnd, color=(232, 224, 204)):
+    a = rnd.uniform(0, math.pi)
+    dx, dy = 9 * math.cos(a), 9 * math.sin(a)
+    pygame.draw.line(sup, color, (cx - dx, cy - dy), (cx + dx, cy + dy), 3)
+    for sx in (-1, 1):
+        pygame.draw.circle(sup, color, (int(cx + sx * dx), int(cy + sx * dy)), 3)
+
+
+def _escombros(sup, cx, cy, rnd):
+    for _ in range(rnd.randint(4, 7)):
+        x = cx + rnd.randint(-14, 14)
+        y = cy + rnd.randint(-12, 12)
+        t = rnd.randint(2, 5)
+        gris = rnd.randint(105, 140)
+        pygame.draw.polygon(sup, (gris, gris + 4, gris + 10),
+                            [(x - t, y), (x, y - t), (x + t, y + 1), (x + 1, y + t)])
+
+
+def _grieta(sup, cx, cy, rnd):
+    x, y = cx - 18, cy + rnd.randint(-10, 10)
+    color = (110, 88, 62)
+    for _ in range(5):
+        nx, ny = x + rnd.randint(6, 10), y + rnd.randint(-6, 6)
+        pygame.draw.line(sup, color, (x, y), (nx, ny), 2)
+        if rnd.random() < 0.4:
+            pygame.draw.line(sup, color, (nx, ny), (nx + rnd.randint(-4, 4), ny + rnd.randint(4, 8)), 1)
+        x, y = nx, ny
+
+
+def _musgo(sup, cx, cy, rnd):
+    capa = pygame.Surface((CELDA, CELDA), pygame.SRCALPHA)
+    for _ in range(9):
+        x, y = rnd.randint(10, CELDA - 10), rnd.randint(10, CELDA - 10)
+        pygame.draw.circle(capa, (86, 120, 62, 120), (x, y), rnd.randint(3, 7))
+    sup.blit(capa, (cx - CELDA // 2, cy - CELDA // 2))
+
+
+def _cabeza_rota(sup, cx, cy):
+    piedra = (124, 128, 136)
+    pygame.draw.polygon(sup, piedra, [(cx - 9, cy + 6), (cx + 9, cy + 6), (cx + 6, cy - 8), (cx - 6, cy - 8)])
+    pygame.draw.polygon(sup, mezclar(piedra, (255, 255, 255), 0.2), [(cx - 6, cy - 8), (cx + 6, cy - 8), (cx, cy - 14)])
+    pygame.draw.line(sup, (80, 82, 90), (cx - 4, cy - 6), (cx + 2, cy + 6), 1)
+    for dx in (-3, 3):
+        pygame.draw.circle(sup, (60, 56, 60), (cx + dx, cy - 2), 1)
+
+
+def _runa(sup, cx, cy, rnd):
+    color = (126, 92, 150)
+    pygame.draw.circle(sup, color, (cx, cy), 14, 1)
+    pygame.draw.circle(sup, color, (cx, cy), 9, 1)
+    for k in range(rnd.choice((3, 5, 6))):
+        a = k * 2 * math.pi / 5 + rnd.random()
+        pygame.draw.line(sup, color, (cx, cy), (cx + 9 * math.cos(a), cy + 9 * math.sin(a)), 1)
+
+
+def _velas(sup, cx, cy, rnd):
+    for _ in range(rnd.randint(2, 3)):
+        x = cx + rnd.randint(-12, 12)
+        y = cy + rnd.randint(-4, 10)
+        alto = rnd.randint(8, 14)
+        pygame.draw.rect(sup, (232, 222, 196), (x - 2, y - alto, 5, alto))
+        pygame.draw.circle(sup, (232, 222, 196), (x, y), 4)  # cera derretida
+        pygame.draw.circle(sup, (250, 150, 50), (x, y - alto - 3), 3)
+        pygame.draw.circle(sup, (255, 230, 140), (x, y - alto - 3), 1)
+
+
+def _cadena(sup, cx, cy, rnd):
+    color = (90, 90, 96)
+    x, y = cx - 18, cy + rnd.randint(-8, 8)
+    for k in range(6):
+        if k % 2 == 0:
+            pygame.draw.ellipse(sup, color, (x, y - 3, 9, 6), 2)
+        else:
+            pygame.draw.ellipse(sup, color, (x + 1, y - 2, 7, 4), 2)
+        x += 6
+        y += rnd.randint(-1, 1)
+
+
+def _craneo(sup, cx, cy):
+    hueso = (226, 218, 196)
+    pygame.draw.circle(sup, hueso, (cx, cy - 2), 7)
+    pygame.draw.rect(sup, hueso, (cx - 4, cy + 2, 8, 5))
+    for dx in (-3, 3):
+        pygame.draw.circle(sup, (40, 30, 26), (cx + dx, cy - 2), 2)
+    pygame.draw.line(sup, (90, 80, 70), (cx - 2, cy + 6), (cx + 2, cy + 6), 1)
+
+
+def decorar_tablero(sup, nivel):
+    rnd = random.Random(1000 + nivel.numero)
+    reservadas = {nivel.inicio_jugador, nivel.salida, nivel.inicio_agente}
+    libres = [(x, y) for x in range(1, TAM + 1) for y in range(1, TAM + 1)
+              if (x, y) not in nivel.muros and (x, y) not in reservadas]
+    rnd.shuffle(libres)
+
+    def centro(c):
+        return (c[0] - 1) * CELDA + CELDA // 2, (TAM - c[1]) * CELDA + CELDA // 2
+
+    if nivel.numero == 1:
+        # Nido del escarabajo: telarañas en rincones junto a muros o bordes, huevos y huesos
+        rincones = []
+        for (x, y) in libres:
+            for dx, dy in ((-1, 1), (1, 1), (-1, -1), (1, -1)):
+                lado_x = (x + dx, y) in nivel.muros or not 1 <= x + dx <= TAM
+                lado_y = (x, y + dy) in nivel.muros or not 1 <= y + dy <= TAM
+                if lado_x or lado_y:
+                    rincones.append((x, y, dx, dy))
+        rnd.shuffle(rincones)
+        for x, y, dx, dy in rincones[:12]:
+            px = (x - 1) * CELDA + (0 if dx < 0 else CELDA)
+            py = (TAM - y) * CELDA + (0 if dy > 0 else CELDA)
+            _telarana(sup, px, py, rnd.randint(32, 44), -dx, dy)
+        for c in libres[:4]:
+            _huevos(sup, *centro(c), rnd)
+        for c in libres[4:8]:
+            _hueso(sup, *centro(c), rnd)
+    elif nivel.numero == 2:
+        # Taller de la estatua: escombros, grietas, musgo y estatuas rotas
+        for c in libres[:6]:
+            _escombros(sup, *centro(c), rnd)
+        for c in libres[6:11]:
+            _grieta(sup, *centro(c), rnd)
+        for c in libres[11:15]:
+            _musgo(sup, *centro(c), rnd)
+        for c in libres[15:17]:
+            _cabeza_rota(sup, *centro(c))
+    else:
+        # Cripta del centinela: runas, velas, cadenas y cráneos
+        for c in libres[:4]:
+            _runa(sup, *centro(c), rnd)
+        for c in libres[4:8]:
+            _velas(sup, *centro(c), rnd)
+        for c in libres[8:11]:
+            _cadena(sup, *centro(c), rnd)
+        for c in libres[11:14]:
+            _craneo(sup, *centro(c))
 
 
 def construir_friso(ancho, semilla):
@@ -401,10 +566,10 @@ class Juego:
         self.mostrar_ayuda = False
         # iluminación precalculada
         self.oscuridad = pygame.Surface((TABLERO_LADO, TABLERO_LADO), pygame.SRCALPHA)
-        self.luz_antorcha = gradiente_radial(190, (0, 0, 0), 255, 1.1)
+        self.luz_antorcha = gradiente_radial(125, (0, 0, 0), 255, 1.1)
         self.luz_media = gradiente_radial(110, (0, 0, 0), 230, 1.2)
         self.luz_chica = gradiente_radial(60, (0, 0, 0), 200, 1.2)
-        self.calor_antorcha = brillo_radial(170, (255, 150, 60), 0.32)
+        self.calor_antorcha = brillo_radial(110, (255, 150, 60), 0.32)
         self.calor_oro = brillo_radial(70, (255, 200, 90), 0.35)
         self.halo_rojo = brillo_radial(22, (255, 50, 25), 0.9, 2.2)
         self.halo_verde = brillo_radial(12, (120, 255, 140), 0.55, 2.2)
@@ -759,7 +924,7 @@ class Juego:
         osc.fill((6, 4, 3, OSCURIDAD))
         # parpadeo de la llama
         k = 1 + 0.05 * math.sin(self.t * 9) + 0.03 * math.sin(self.t * 23)
-        lado = int(380 * k)
+        lado = int(250 * k)
         luz = pygame.transform.smoothscale(self.luz_antorcha, (lado, lado))
         jx, jy = jugador[0] - ox + 14, jugador[1] - oy - 12  # centrada en la llama
         osc.blit(luz, luz.get_rect(center=(jx, jy)), special_flags=pygame.BLEND_RGBA_SUB)

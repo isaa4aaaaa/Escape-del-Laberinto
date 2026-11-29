@@ -165,6 +165,10 @@ def utilidad(estado):
     return 0
 
 _CACHE_BFS = {}
+# Cada juego distinto de muros guarda su tabla de distancias. En las cámaras del
+# proyecto los muros no cambian, pero si se agregan obstáculos móviles la caché
+# crecería sin fin: se conservan sólo las más recientes.
+MAX_CACHE_BFS = 16
 
 
 def distancia_bfs(origen, destino, muros):
@@ -193,6 +197,8 @@ def distancia_bfs(origen, destino, muros):
                         dist[vecino] = dist[(cx, cy)] + 1
                         cola.append(vecino)
             distancias[inicio] = dist
+        if len(_CACHE_BFS) >= MAX_CACHE_BFS:
+            del _CACHE_BFS[next(iter(_CACHE_BFS))]  # la más antigua
         _CACHE_BFS[clave] = distancias
 
     return _CACHE_BFS[clave].get(origen, {}).get(destino, 999)

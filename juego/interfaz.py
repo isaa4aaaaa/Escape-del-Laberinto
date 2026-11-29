@@ -26,6 +26,7 @@ CELDA = 56
 TABLERO_X, TABLERO_Y = 318, 118
 TABLERO_LADO = CELDA * TAM
 DUR_PASO = 0.16  # segundos por movimiento
+FPS = 80
 
 # ------------------------------------------------------------------ música
 # Pistas opcionales: musica/menu.(ogg|mp3|wav) y musica/niveles.(ogg|mp3|wav).
@@ -487,6 +488,15 @@ GUARDIANES = {1: dibujar_escarabajo, 2: dibujar_estatua, 3: dibujar_centinela}
 NOMBRE_GUARDIAN = {1: "El escarabajo rastreador", 2: "La estatua estratega", 3: "El centinela del farol"}
 NOMBRES_CAMARA = {1: "Búsqueda A*", 2: "Minimax alfa-beta", 3: "Agente lógico"}
 ROMANOS = {1: "I", 2: "II", 3: "III"}
+
+
+def accion_corta(texto):
+    """'A*: abajo' -> 'abajo'; 'BC |= A_patrullar (izquierda)' -> 'patrulla'."""
+    if "A_patrullar" in texto:
+        return "patrulla"
+    if texto.startswith("BC |= A_"):
+        return "captura " + texto[len("BC |= A_"):].split(" ")[0]
+    return texto.split(": ", 1)[-1]
 
 
 # ------------------------------------------------------------------ botones
@@ -1020,11 +1030,22 @@ class Juego:
         msg = self.f_texto.render(self.mensaje, True, PELIGRO if self.estado == "derrota" else ORO)
         s.blit(msg, (TABLERO_X + TABLERO_LADO + 12 - msg.get_width(), y + 4))
         acciones = [m.get("ultima_accion", "en espera") for m in self.memorias]
-        accion_texto = ("Agente: " + acciones[0]) if len(acciones) == 1 else "  ·  ".join(acciones)
+        if len(acciones) == 1:
+            accion_texto = "Agente: " + acciones[0]
+        else:
+            # Varios guardianes: forma corta "I: abajo · II: izquierda · III: patrulla"
+            accion_texto = "  ·  ".join(
+                f"{ROMANOS.get(t, t)}: {accion_corta(a)}" for t, a in zip(self.tipos, acciones))
         detectado = any(m.get("deteccion_logica") for m in self.memorias)
         color_accion = PELIGRO if detectado else CREMA_TENUE
         accion_sup = self.f_peque.render(accion_texto, True, color_accion)
-        s.blit(accion_sup, (TABLERO_X + TABLERO_LADO + 12 - accion_sup.get_width(), y + 32))
+        derecha = TABLERO_X + TABLERO_LADO + 12
+        x_accion = derecha - accion_sup.get_width()
+        y_accion = y + 32
+        if x_accion < TABLERO_X - 12 + guardian.get_width() + 16:
+            # No cabe junto al nombre del guardián: va en una línea propia debajo.
+            y_accion = y + 54
+        s.blit(accion_sup, (x_accion, y_accion))
 
     def pos_guardian(self, i):
         if self.anim_a is None:
@@ -1264,7 +1285,7 @@ class Juego:
     def ejecutar(self, max_frames=None):
         frames = 0
         while max_frames is None or frames < max_frames:
-            dt = self.reloj.tick(60) / 1000
+            dt = self.reloj.tick(FPS) / 1000
             self.eventos()
             self.actualizar(dt)
             self.dibujar()

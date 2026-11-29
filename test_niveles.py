@@ -7,6 +7,7 @@ from juego.agentes import (
     decision_alfa_beta_lim,
     eval_estado,
     mover_agente,
+    mover_guardian,
     obtener_movimiento_astar,
     obtener_movimiento_logico,
 )
@@ -127,8 +128,55 @@ def probar_nivel_3():
     print("Nivel 3 OK!\n")
 
 
+def probar_nivel_secreto():
+    print("=== PRUEBA CAMARA SECRETA: LOS TRES GUARDIANES ===")
+    nivel = Nivel(4)
+    tipos = [t for t, _ in nivel.guardianes]
+    assert tipos == [1, 2, 3], "Deben estar los tres guardianes"
+
+    # Los guardianes no se enciman: las celdas de los otros cuentan como obstaculo
+    mem = {}
+    pos = mover_guardian(1, nivel, (1, 10), (1, 8), mem, {(1, 9)})
+    assert pos != (1, 9), "El escarabajo no debe entrar a la celda de otro guardian"
+
+    # BFS sobre las jugadas del jugador (los guardianes son deterministas):
+    # debe existir al menos una forma de escapar.
+    inicio = (nivel.inicio_jugador, tuple(p for _, p in nivel.guardianes), 0)
+    visit = {inicio}
+    q = deque([inicio])
+    ganable = False
+    while q and not ganable:
+        jug, pos, idx = q.popleft()
+        for d in nivel.vecinos(jug):
+            if d in pos:
+                continue
+            if d == nivel.salida:
+                ganable = True
+                break
+            nuevas = list(pos)
+            nidx = idx
+            atrapado = False
+            for i, tipo in enumerate(tipos):
+                m = {"indice_patrulla": nidx} if tipo == 3 else {}
+                otras = {p for j, p in enumerate(nuevas) if j != i}
+                nuevas[i] = mover_guardian(tipo, nivel, nuevas[i], d, m, otras)
+                if tipo == 3:
+                    nidx = m.get("indice_patrulla", nidx)
+                if nuevas[i] == d:
+                    atrapado = True
+                    break
+            estado = (d, tuple(nuevas), nidx)
+            if not atrapado and estado not in visit:
+                visit.add(estado)
+                q.append(estado)
+    assert ganable, "La camara secreta debe poder ganarse"
+    print(f"  Verificacion BFS: camara secreta ganable ({len(visit)} estados explorados)")
+    print("Camara secreta OK!\n")
+
+
 if __name__ == "__main__":
     probar_nivel_1()
     probar_nivel_2()
     probar_nivel_3()
+    probar_nivel_secreto()
     print("TODAS LAS PRUEBAS PASARON CORRECTAMENTE.")

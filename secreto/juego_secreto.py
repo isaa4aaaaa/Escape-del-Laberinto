@@ -1,7 +1,6 @@
 """Juego con la cámara secreta (extra). Extiende juego.interfaz.Juego mediante
 sus ganchos, sin modificar el código del proyecto."""
 
-import json
 import math
 import os
 
@@ -26,7 +25,6 @@ from .decoracion import decorar_secreto
 from .nivel import INDICE_PATRULLA_INICIAL, NOMBRE, NUMERO, NivelSecreto
 
 CARPETA = os.path.dirname(os.path.abspath(__file__))
-ARCHIVO_PROGRESO = os.path.join(CARPETA, "progreso.json")
 MUSICA = os.path.join(CARPETA, "musica_secreto.wav")
 
 base.NOMBRE_GUARDIAN[NUMERO] = "Los tres guardianes juntos"
@@ -34,25 +32,9 @@ base.NOMBRES_CAMARA[NUMERO] = NOMBRE
 base.ROMANOS[NUMERO] = "IV"
 
 
-def leer_progreso():
-    try:
-        with open(ARCHIVO_PROGRESO, encoding="utf-8") as f:
-            return json.load(f)
-    except (OSError, ValueError):
-        return {}
-
-
-def guardar_progreso(datos):
-    try:
-        with open(ARCHIVO_PROGRESO, "w", encoding="utf-8") as f:
-            json.dump(datos, f)
-    except OSError:
-        pass
-
-
 class JuegoConSecreto(Juego):
     def __init__(self):
-        self.secreto = bool(leer_progreso().get("secreto"))
+        self.secreto = False  # sólo dura mientras el juego está abierto
         self.secreto_nuevo = False
         super().__init__()
         self.boton_secreto = pygame.Rect(0, 0, 320, 58)
@@ -107,7 +89,6 @@ class JuegoConSecreto(Juego):
         self.secreto_nuevo = n == 3 and not self.secreto
         if self.secreto_nuevo:
             self.secreto = True
-            guardar_progreso({"secreto": True})
             self.actualizar_camaras()
 
     def desbloqueada(self, n):

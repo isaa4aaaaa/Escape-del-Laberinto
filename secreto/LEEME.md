@@ -22,8 +22,8 @@ el juego base sin cambios. No hay que tocar ningún otro archivo.
 
 ## Uso
 
-- Se desbloquea al terminar la cámara III. El progreso se guarda en `progreso.json`,
-  que no se sube a git.
+- Se desbloquea al terminar la cámara III y dura sólo mientras el juego está abierto:
+  al cerrarlo, todo el progreso se reinicia.
 - Para entrar: botón **Cámara secreta** en el menú (o tecla `S`). Durante el juego,
   tecla `4` o la tablilla IV del panel.
 - Pruebas: `python -m secreto.test_secreto`

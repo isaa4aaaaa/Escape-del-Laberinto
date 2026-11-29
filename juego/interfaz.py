@@ -12,14 +12,12 @@ import sys
 
 import pygame
 
-import json
-
 try:
-    from juego.agentes import mover_guardian
-    from juego.niveles import MOVIMIENTOS, TAM, Nivel
+    from juego.agentes import mover_agente
+    from juego.niveles import MOVIMIENTOS, PATRULLA_NIVEL_3, TAM, Nivel
 except ImportError:
-    from agentes import mover_guardian
-    from niveles import MOVIMIENTOS, TAM, Nivel
+    from agentes import mover_agente
+    from niveles import MOVIMIENTOS, PATRULLA_NIVEL_3, TAM, Nivel
 
 # ------------------------------------------------------------------ medidas
 ANCHO, ALTO = 1000, 772
@@ -35,23 +33,6 @@ DUR_PASO = 0.16  # segundos por movimiento
 CARPETA_MUSICA = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "musica")
 VOLUMEN_MUSICA = 0.45
 CARPETA_SONIDOS = os.path.join(os.path.dirname(CARPETA_MUSICA), "sonidos")
-ARCHIVO_PROGRESO = os.path.join(os.path.dirname(CARPETA_MUSICA), "progreso.json")
-
-
-def leer_progreso():
-    try:
-        with open(ARCHIVO_PROGRESO, encoding="utf-8") as f:
-            return json.load(f)
-    except (OSError, ValueError):
-        return {}
-
-
-def guardar_progreso(datos):
-    try:
-        with open(ARCHIVO_PROGRESO, "w", encoding="utf-8") as f:
-            json.dump(datos, f)
-    except OSError:
-        pass
 
 
 def cargar_sonido(nombre, volumen=0.8):
@@ -67,10 +48,12 @@ def cargar_sonido(nombre, volumen=0.8):
 
 
 def reproducir_musica(pista, repetir=True):
+    """`pista` es un nombre dentro de musica/ o la ruta completa de un archivo."""
     if not pygame.mixer.get_init():
         return
-    for ext in ("ogg", "mp3", "wav"):
-        ruta = os.path.join(CARPETA_MUSICA, f"{pista}.{ext}")
+    candidatos = [pista] if os.path.isabs(pista) else [
+        os.path.join(CARPETA_MUSICA, f"{pista}.{ext}") for ext in ("ogg", "mp3", "wav")]
+    for ruta in candidatos:
         if os.path.exists(ruta):
             try:
                 pygame.mixer.music.load(ruta)
@@ -147,13 +130,12 @@ def textura_piedra(w, h, base, semilla, grietas=3):
     return sup
 
 
-def construir_tablero(nivel):
+def construir_tablero(nivel, grietas=1, decorar=None):
     sup = pygame.Surface((TABLERO_LADO, TABLERO_LADO))
     for y in range(1, TAM + 1):
         for x in range(1, TAM + 1):
             base = ARENA_A if (x + y) % 2 == 0 else ARENA_B
-            tile = textura_piedra(CELDA, CELDA, base, x * 31 + y * 7 + nivel.numero,
-                                  grietas=3 if nivel.numero == 4 else 1)
+            tile = textura_piedra(CELDA, CELDA, base, x * 31 + y * 7 + nivel.numero, grietas=grietas)
             px, py = (x - 1) * CELDA, (TAM - y) * CELDA
             sup.blit(tile, (px, py))
             pygame.draw.line(sup, mezclar(base, (0, 0, 0), 0.12), (px, py), (px + CELDA, py))
@@ -175,7 +157,7 @@ def construir_tablero(nivel):
         tope = textura_piedra(CELDA - 4, CELDA - 16, BLOQUE_TOPE, x * 17 + y * 3, grietas=1)
         sup.blit(tope, (px + 2, py + 2))
         pygame.draw.rect(sup, mezclar(BLOQUE, (0, 0, 0), 0.35), (px + 2, py + 2, CELDA - 4, CELDA - 4), 1)
-    decorar_tablero(sup, nivel)
+    (decorar or decorar_tablero)(sup, nivel)
     return sup
 
 
@@ -295,8 +277,7 @@ def _craneo(sup, cx, cy):
 
 def decorar_tablero(sup, nivel):
     rnd = random.Random(1000 + nivel.numero)
-    reservadas = {nivel.inicio_jugador, nivel.salida} | {p for _, p in nivel.guardianes}
-    reservadas |= set(nivel.patrulla or [])
+    reservadas = {nivel.inicio_jugador, nivel.salida, nivel.inicio_agente}
     libres = [(x, y) for x in range(1, TAM + 1) for y in range(1, TAM + 1)
               if (x, y) not in nivel.muros and (x, y) not in reservadas]
     rnd.shuffle(libres)
@@ -332,7 +313,7 @@ def decorar_tablero(sup, nivel):
             _musgo(sup, *centro(c), rnd)
         for c in libres[15:17]:
             _cabeza_rota(sup, *centro(c))
-    elif nivel.numero == 3:
+    else:
         # Cripta del centinela: runas, velas, cadenas y cráneos
         for c in libres[:4]:
             _runa(sup, *centro(c), rnd)
@@ -342,43 +323,6 @@ def decorar_tablero(sup, nivel):
             _cadena(sup, *centro(c), rnd)
         for c in libres[11:14]:
             _craneo(sup, *centro(c))
-    else:
-        # Cámara secreta: mezcla caótica de las tres guaridas + manchas rojizas
-        capa = pygame.Surface((CELDA, CELDA), pygame.SRCALPHA)
-        for c in libres[:10]:
-            capa.fill((0, 0, 0, 0))
-            for _ in range(5):
-                pygame.draw.circle(capa, (110, 30, 24, 70),
-                                   (rnd.randint(8, CELDA - 8), rnd.randint(8, CELDA - 8)), rnd.randint(4, 10))
-            x0, y0 = centro(c)
-            sup.blit(capa, (x0 - CELDA // 2, y0 - CELDA // 2))
-        rincones = []
-        for (x, y) in libres:
-            for dx, dy in ((-1, 1), (1, 1), (-1, -1), (1, -1)):
-                if (x + dx, y) in nivel.muros or (x, y + dy) in nivel.muros \
-                        or not 1 <= x + dx <= TAM or not 1 <= y + dy <= TAM:
-                    rincones.append((x, y, dx, dy))
-        rnd.shuffle(rincones)
-        for x, y, dx, dy in rincones[:10]:
-            px = (x - 1) * CELDA + (0 if dx < 0 else CELDA)
-            py = (TAM - y) * CELDA + (0 if dy > 0 else CELDA)
-            _telarana(sup, px, py, rnd.randint(28, 44), -dx, dy)
-        adornos = [_grieta] * 6 + [_escombros] * 5 + [_runa] * 3
-        for c, f in zip(libres[10:], adornos):
-            f(sup, *centro(c), rnd)
-        resto = libres[10 + len(adornos):]
-        for c in resto[:3]:
-            _velas(sup, *centro(c), rnd)
-        for c in resto[3:6]:
-            _craneo(sup, *centro(c))
-        for c in resto[6:9]:
-            _hueso(sup, *centro(c), rnd)
-        for c in resto[9:11]:
-            _cabeza_rota(sup, *centro(c))
-        for c in resto[11:13]:
-            _cadena(sup, *centro(c), rnd)
-        for c in resto[13:15]:
-            _huevos(sup, *centro(c), rnd)
 
 
 def construir_friso(ancho, semilla):
@@ -540,8 +484,9 @@ def dibujar_centinela(sup, cx, cy, t):
 
 
 GUARDIANES = {1: dibujar_escarabajo, 2: dibujar_estatua, 3: dibujar_centinela}
-NOMBRE_GUARDIAN = {1: "El escarabajo rastreador", 2: "La estatua estratega", 3: "El centinela del farol",
-                   4: "Los tres guardianes juntos"}
+NOMBRE_GUARDIAN = {1: "El escarabajo rastreador", 2: "La estatua estratega", 3: "El centinela del farol"}
+NOMBRES_CAMARA = {1: "Búsqueda A*", 2: "Minimax alfa-beta", 3: "Agente lógico"}
+ROMANOS = {1: "I", 2: "II", 3: "III"}
 
 
 # ------------------------------------------------------------------ botones
@@ -629,13 +574,13 @@ class Juego:
             Boton("Reiniciar nivel", "R", (bx, 306, bw, 46), self.reiniciar),
             Boton("Salir", "Esc", (bx, ALTO - 74, bw, 46), self.salir),
         ]
+        self.camaras = [1, 2, 3]  # cámaras que se muestran en el panel
         self.rects_camaras = {
             n: pygame.Rect(24, 392 + 24 + i * 58, PANEL_W - 48, 48)
-            for i, n in enumerate((1, 2, 3, 4))
+            for i, n in enumerate(range(1, 5))
         }
         self.hover_camara = None
         self.completados = set()
-        self.secreto = bool(leer_progreso().get("secreto"))
         self.en_menu = True
         self.cargar_nivel(1)
         # menú principal
@@ -643,10 +588,6 @@ class Juego:
         self.boton_jugar.center = (ANCHO // 2, ALTO // 2 + 70)
         self.cara_jugar = textura_piedra(self.boton_jugar.w, self.boton_jugar.h, PIEDRA, 31, grietas=3)
         self.hover_jugar = 0.0
-        self.boton_secreto = pygame.Rect(0, 0, 320, 58)
-        self.boton_secreto.midtop = (ANCHO // 2, self.boton_jugar.bottom + 22)
-        self.cara_secreto = textura_piedra(self.boton_secreto.w, self.boton_secreto.h, (70, 40, 36), 33, grietas=4)
-        self.hover_secreto = 0.0
         self.pista = None
         try:
             pygame.mixer.init()
@@ -701,28 +642,69 @@ class Juego:
         self.cargar_nivel(1)
         self.mostrar_ayuda = True
 
-    def jugar_secreto(self):
-        if not self.secreto:
-            return
-        if self.sonido_click:
-            self.sonido_click.play()
-        self.en_menu = False
-        self.cargar_nivel(4)
-
     # ---------------------------------------------------------- estado
+    # ---- ganchos: un módulo externo (p. ej. un nivel extra) puede redefinirlos
+    def crear_nivel(self, n):
+        return Nivel(n)
+
+    def crear_tablero(self, nivel):
+        return construir_tablero(nivel)
+
+    def musica_nivel(self, n):
+        return "niveles"
+
+    def guardianes_iniciales(self):
+        """Lista de (tipo, posición): tipo 1 A*, 2 alfa-beta, 3 lógico."""
+        return [(self.nivel.numero, self.nivel.inicio_agente)]
+
+    def memoria_inicial(self, tipo):
+        return {}
+
+    def ruta_patrulla(self):
+        return PATRULLA_NIVEL_3
+
+    def mover(self, i, tipo, otros):
+        return mover_agente(self.nivel, self.agentes[i], self.jugador, self.memorias[i])
+
+    def es_final(self, n):
+        return n == 3
+
+    def al_terminar(self, n):
+        """Se llama al superar la última cámara."""
+
+    def opacidad_oscuridad(self):
+        return OSCURIDAD
+
+    def textos_final(self, brillo):
+        return [
+            (self.f_ayuda_tit, "¡JUEGO COMPLETADO!", ORO, 66),
+            (self.f_grande, "¡Felicidades!", CREMA, 134),
+            (self.f_ayuda, "Escapaste de las tres cámaras del laberinto", CREMA_TENUE, 196),
+            (self.f_texto, "Enter: volver al menú", brillo, 254),
+        ]
+
+    def texto_ayuda_menu(self):
+        return "Enter o clic para comenzar  ·  F11 pantalla completa  ·  Esc salir"
+
+    def tecla_extra(self, e):
+        """Teclas adicionales durante el juego; devuelve True si la atendió."""
+        return False
+
+    # ---------------------------------------------------------- niveles
     def cargar_nivel(self, n):
-        self.nivel = Nivel(n)
-        self.superficie_tablero = construir_tablero(self.nivel)
+        self.nivel = self.crear_nivel(n)
+        self.superficie_tablero = self.crear_tablero(self.nivel)
         self.reiniciar()
         if not self.en_menu:
-            self.poner_musica("secreto" if n == 4 else "niveles")
+            self.poner_musica(self.musica_nivel(n))
 
     def reiniciar(self):
         self.jugador = self.nivel.inicio_jugador
-        # Cada guardián: su tipo (1 A*, 2 alfa-beta, 3 lógico), posición y memoria.
-        self.tipos = [t for t, _ in self.nivel.guardianes]
-        self.agentes = [p for _, p in self.nivel.guardianes]
-        self.memorias = [{} for _ in self.agentes]
+        # Cada guardián: su tipo, posición y memoria (en las cámaras del proyecto hay uno).
+        guardianes = self.guardianes_iniciales()
+        self.tipos = [t for t, _ in guardianes]
+        self.agentes = [p for _, p in guardianes]
+        self.memorias = [self.memoria_inicial(t) for t in self.tipos]
         self.turno = 0
         self.historial = []
         self.estado = "jugador"  # jugador | anim_jugador | anim_agente | victoria | derrota | final
@@ -763,7 +745,7 @@ class Juego:
         for i, tipo in enumerate(self.tipos):
             actual = self.agentes[i]
             otros = {p for j, p in enumerate(self.agentes) if j != i}
-            nuevo = mover_guardian(tipo, self.nivel, actual, self.jugador, self.memorias[i], otros)
+            nuevo = self.mover(i, tipo, otros)
             if nuevo != actual and nuevo not in self.nivel.vecinos(actual):
                 raise ValueError(f"Movimiento inválido del agente: {actual} -> {nuevo}")
             sonido = self.sonidos_guardian.get(tipo)
@@ -784,14 +766,9 @@ class Juego:
             return True
         if self.jugador == self.nivel.salida:
             self.completados.add(self.nivel.numero)
-            self.estado = "final" if self.nivel.numero >= 3 else "victoria"
-            if self.nivel.numero == 3 and not self.secreto:
-                self.secreto = True
-                self.secreto_nuevo = True
-                guardar_progreso({"secreto": True})
-            else:
-                self.secreto_nuevo = False
+            self.estado = "final" if self.es_final(self.nivel.numero) else "victoria"
             if self.estado == "final":
+                self.al_terminar(self.nivel.numero)
                 self.pista = "celebracion"
                 reproducir_musica("celebracion", repetir=False)
             elif self.sonido_meta:
@@ -809,13 +786,11 @@ class Juego:
         if self.en_menu:
             objetivo = 1.0 if self.boton_jugar.collidepoint(raton) else 0.0
             self.hover_jugar += (objetivo - self.hover_jugar) * min(1, dt * 12)
-            objetivo = 1.0 if self.secreto and self.boton_secreto.collidepoint(raton) else 0.0
-            self.hover_secreto += (objetivo - self.hover_secreto) * min(1, dt * 12)
             return
         for b in self.botones:
             b.actualizar(dt, raton, self.boton_activo(b))
         self.hover_camara = next(
-            (n for n, r in self.rects_camaras.items() if r.collidepoint(raton)),
+            (n for n in self.camaras if self.rects_camaras[n].collidepoint(raton)),
             None,
         )
         if self.estado == "final" and self.fin_t > 16:
@@ -871,10 +846,10 @@ class Juego:
                     self.elegir_camara(2)
                 elif e.key in (pygame.K_3, pygame.K_KP3):
                     self.elegir_camara(3)
-                elif e.key in (pygame.K_4, pygame.K_KP4):
-                    self.elegir_camara(4)
                 elif e.key in (pygame.K_RETURN, pygame.K_SPACE, pygame.K_KP_ENTER):
                     self.continuar()
+                elif self.tecla_extra(e):
+                    pass
                 elif e.key in TECLAS:
                     self.mover_jugador(TECLAS[e.key])
             elif e.type == pygame.MOUSEBUTTONDOWN and e.button == 1:
@@ -891,16 +866,13 @@ class Juego:
                         clic_boton = True
                     b.presionado = False
                 if not clic_boton:
-                    for n, r in self.rects_camaras.items():
-                        if r.collidepoint(pos_l) and n != self.nivel.numero:
+                    for n in self.camaras:
+                        if self.rects_camaras[n].collidepoint(pos_l) and n != self.nivel.numero:
                             self.elegir_camara(n)
                             break
 
     def desbloqueada(self, n):
         # Las cámaras se superan en orden: la n sólo se abre tras superar la n-1.
-        # La cámara secreta (4) queda abierta para siempre al terminar el juego.
-        if n == 4:
-            return self.secreto
         return n == 1 or (n - 1) in self.completados
 
     def elegir_camara(self, n):
@@ -918,14 +890,9 @@ class Juego:
                     self.salir()
             elif e.key in (pygame.K_RETURN, pygame.K_SPACE, pygame.K_KP_ENTER):
                 self.jugar()
-            elif e.key == pygame.K_s:
-                self.jugar_secreto()
         elif e.type == pygame.MOUSEBUTTONUP and e.button == 1:
-            pos = self.a_lienzo(e.pos)
-            if self.boton_jugar.collidepoint(pos):
+            if self.boton_jugar.collidepoint(self.a_lienzo(e.pos)):
                 self.jugar()
-            elif self.secreto and self.boton_secreto.collidepoint(pos):
-                self.jugar_secreto()
 
     def eventos_ayuda(self, e):
         if e.type != pygame.KEYDOWN:
@@ -974,10 +941,9 @@ class Juego:
             b.dibujar(s, self.f_texto, self.f_peque, self.boton_activo(b))
         # mapa de niveles: tablillas clicables (teclas 1-3, y 4 si la secreta está abierta)
         y0 = 392
-        etiqueta = "CÁMARAS (1-4)" if self.secreto else "CÁMARAS (1-3)"
+        etiqueta = f"CÁMARAS (1-{len(self.camaras)})"
         s.blit(self.f_peque.render(etiqueta, True, CREMA_TENUE), (26, y0))
-        nombres = {1: "Búsqueda A*", 2: "Minimax alfa-beta", 3: "Agente lógico", 4: "Cámara secreta"}
-        for i, n in enumerate((1, 2, 3, 4) if self.secreto else (1, 2, 3)):
+        for i, n in enumerate(self.camaras):
             r = self.rects_camaras[n]
             actual = n == self.nivel.numero
             hecho = n in self.completados
@@ -987,12 +953,12 @@ class Juego:
             pygame.draw.rect(s, base, r, border_radius=4)
             borde = ORO if actual else (mezclar(PIEDRA_OSC, ORO, 0.55) if hover else PIEDRA_OSC)
             pygame.draw.rect(s, borde, r, 2, border_radius=4)
-            romano = ("I", "II", "III", "IV")[i]
+            romano = ROMANOS[n]
             color = ORO if hecho else (CREMA if actual or hover else CREMA_TENUE)
             if bloqueada:
                 color = mezclar(CREMA_TENUE, PIEDRA, 0.6)
             s.blit(self.f_media.render(romano, True, color), (r.x + 12, r.y + 10))
-            s.blit(self.f_peque.render(nombres[n], True, color), (r.x + 50, r.y + 16))
+            s.blit(self.f_peque.render(NOMBRES_CAMARA[n], True, color), (r.x + 50, r.y + 16))
             if bloqueada:
                 # candado: cuerpo + arco
                 cx, cy = r.right - 14, r.centery + 3
@@ -1023,7 +989,7 @@ class Juego:
             pygame.draw.rect(s, mezclar(ORO_OSC, PIEDRA_CLARA, k / 5), (ex + CELDA // 2 + k * 5, ey - 22 + k * 3, 6, 44 - k * 6))
         # centinela: ruta de patrullaje y zona de detección
         if 3 in self.tipos:
-            for p in self.nivel.patrulla:
+            for p in self.ruta_patrulla():
                 cx, cy = celda_a_px(p)
                 pygame.draw.circle(s, (120, 80, 130), (int(cx), int(cy)), 4)
             ax, ay = self.pos_guardian(self.tipos.index(3))
@@ -1070,7 +1036,7 @@ class Juego:
         """Penumbra sobre el tablero; la antorcha del jugador abre un círculo de luz."""
         ox, oy = TABLERO_X, TABLERO_Y
         osc = self.oscuridad
-        osc.fill((6, 4, 3, OSCURIDAD + (25 if self.nivel.numero == 4 else 0)))
+        osc.fill((6, 4, 3, self.opacidad_oscuridad()))
         # parpadeo de la llama
         k = 1 + 0.05 * math.sin(self.t * 9) + 0.03 * math.sin(self.t * 23)
         lado = int(250 * k)
@@ -1133,23 +1099,7 @@ class Juego:
         s.blit(cara, caja)
         pygame.draw.rect(s, ORO, caja, 3, border_radius=6)
         brillo = mezclar(CREMA_TENUE, ORO, 0.5 + 0.5 * math.sin(self.t * 3))
-        if self.nivel.numero == 4:
-            textos = [
-                (self.f_ayuda_tit, "¡CÁMARA SECRETA SUPERADA!", ORO, 66),
-                (self.f_grande, "¡Leyenda!", CREMA, 134),
-                (self.f_ayuda, "Escapaste de los tres guardianes a la vez", CREMA_TENUE, 196),
-                (self.f_texto, "Enter: volver al menú", brillo, 254),
-            ]
-        else:
-            textos = [
-                (self.f_ayuda_tit, "¡JUEGO COMPLETADO!", ORO, 56),
-                (self.f_grande, "¡Felicidades!", CREMA, 118),
-                (self.f_ayuda, "Escapaste de las tres cámaras del laberinto", CREMA_TENUE, 174),
-                (self.f_texto, "Enter: volver al menú", brillo, 262),
-            ]
-            if getattr(self, "secreto_nuevo", False):
-                textos.append((self.f_ayuda_enc, "Se desbloqueó una cámara secreta en el menú",
-                               mezclar(PELIGRO, ORO, 0.5 + 0.5 * math.sin(self.t * 5)), 218))
+        textos = self.textos_final(brillo)
         for f, texto, color, dy in textos:
             img = f.render(texto, True, color)
             img.set_alpha(int(255 * k))
@@ -1216,20 +1166,7 @@ class Juego:
         txt = self.f_grande.render("Jugar", True, mezclar(CREMA_TENUE, CREMA, self.hover_jugar))
         s.blit(self.f_grande.render("Jugar", True, (20, 14, 10)), txt.get_rect(center=(r.centerx + 2, r.centery + 2)))
         s.blit(txt, txt.get_rect(center=r.center))
-        if self.secreto:
-            r = self.boton_secreto.move(0, -int(2 * self.hover_secreto))
-            s.blit(self.cara_secreto, r)
-            if self.hover_secreto > 0.01:
-                luz = pygame.Surface(r.size, pygame.SRCALPHA)
-                luz.fill((255, 90, 60, int(40 * self.hover_secreto)))
-                s.blit(luz, r)
-            latido = 0.5 + 0.5 * math.sin(self.t * 2.4)
-            pygame.draw.rect(s, mezclar((120, 40, 30), PELIGRO, max(latido, self.hover_secreto)), r, 2, border_radius=8)
-            txt = self.f_media.render("Cámara secreta", True, mezclar((220, 170, 150), CREMA, self.hover_secreto))
-            s.blit(txt, txt.get_rect(center=r.center))
-        ayuda_txt = "Enter o clic para comenzar  ·  F11 pantalla completa  ·  Esc salir"
-        if self.secreto:
-            ayuda_txt = "Enter: jugar  ·  S: cámara secreta  ·  F11 pantalla completa  ·  Esc salir"
+        ayuda_txt = self.texto_ayuda_menu()
         ayuda = self.f_peque.render(ayuda_txt, True, CREMA_TENUE)
         s.blit(ayuda, ayuda.get_rect(center=(cx, ALTO - 48)))
 

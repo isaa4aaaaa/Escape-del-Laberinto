@@ -325,7 +325,7 @@ def comprobar_tv(bc, alfa, simbolos, modelo):
     )
 
 
-def obtener_movimiento_logico(pos_agente, pos_jugador, muros, indice_patrulla, ruta=None):
+def obtener_movimiento_logico(pos_agente, pos_jugador, muros, indice_patrulla):
     """Infiere captura (BC |= A_<dir>) o patrullaje (BC |= A_patrullar) con tablas de verdad."""
     bc = lambda m: True
     simbolos = []
@@ -384,9 +384,8 @@ def obtener_movimiento_logico(pos_agente, pos_jugador, muros, indice_patrulla, r
 
     # 3. Comprobar por tablas de verdad si BC implica continuar patrullaje (BC |= A_patrullar)
     if comprobar_tv(bc, lambda m: m["A_patrullar"], simbolos, {}):
-        ruta = ruta or PATRULLA_NIVEL_3
-        siguiente_idx = (indice_patrulla + 1) % len(ruta)
-        nueva_pos = ruta[siguiente_idx]
+        siguiente_idx = (indice_patrulla + 1) % len(PATRULLA_NIVEL_3)
+        nueva_pos = PATRULLA_NIVEL_3[siguiente_idx]
 
         dx = nueva_pos[0] - gx
         dy = nueva_pos[1] - gy
@@ -405,33 +404,28 @@ def obtener_movimiento_logico(pos_agente, pos_jugador, muros, indice_patrulla, r
 # Adaptadores para la interfaz gráfica (juego/interfaz.py)
 # ---------------------------------------------------------
 
-def agente_a_estrella(nivel, pos_agente, pos_jugador, memoria, bloqueadas=frozenset()):
+def agente_a_estrella(nivel, pos_agente, pos_jugador, memoria):
     accion, nueva_pos, camino = obtener_movimiento_astar(
-        pos_agente, pos_jugador, nivel.muros | bloqueadas
+        pos_agente, pos_jugador, nivel.muros
     )
     memoria["ruta_astar"] = [estado for estado, _ in camino]
     memoria["ultima_accion"] = f"A*: {accion}" if accion else "A*: sin ruta"
     return nueva_pos
 
 
-def agente_alfa_beta(nivel, pos_agente, pos_jugador, memoria, bloqueadas=frozenset()):
+def agente_alfa_beta(nivel, pos_agente, pos_jugador, memoria):
     accion, nueva_pos = decision_alfa_beta_lim(
-        pos_agente, pos_jugador, nivel.muros | bloqueadas, nivel.salida, profundidad=4
+        pos_agente, pos_jugador, nivel.muros, nivel.salida, profundidad=4
     )
     memoria["ultima_accion"] = f"Alfa-Beta: {accion}" if accion else "Alfa-Beta: quieto"
     return nueva_pos
 
 
-def agente_logico(nivel, pos_agente, pos_jugador, memoria, bloqueadas=frozenset()):
+def agente_logico(nivel, pos_agente, pos_jugador, memoria):
     indice = memoria.get("indice_patrulla", 0)
     accion, nueva_pos, nuevo_idx, detectado = obtener_movimiento_logico(
-        pos_agente, pos_jugador, nivel.muros, indice, getattr(nivel, "patrulla", None)
+        pos_agente, pos_jugador, nivel.muros, indice
     )
-    if nueva_pos in bloqueadas:
-        # Otro guardián ocupa la siguiente celda de la ronda: espera un turno.
-        memoria["ultima_accion"] = "BC |= A_patrullar (espera)"
-        memoria["deteccion_logica"] = False
-        return pos_agente
     memoria["indice_patrulla"] = nuevo_idx
     memoria["deteccion_logica"] = detectado
     if detectado:
@@ -446,12 +440,3 @@ AGENTES = {1: agente_a_estrella, 2: agente_alfa_beta, 3: agente_logico}
 
 def mover_agente(nivel, pos_agente, pos_jugador, memoria):
     return AGENTES[nivel.numero](nivel, pos_agente, pos_jugador, memoria)
-
-
-def mover_guardian(tipo, nivel, pos_agente, pos_jugador, memoria, bloqueadas=frozenset()):
-    """Mueve un guardián del tipo dado (1: A*, 2: alfa-beta, 3: lógico).
-
-    `bloqueadas` son las celdas de los otros guardianes (cámara secreta), que se
-    tratan como obstáculos para que no se encimen.
-    """
-    return AGENTES[tipo](nivel, pos_agente, pos_jugador, memoria, frozenset(bloqueadas))

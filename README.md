@@ -10,13 +10,6 @@ Videojuego por turnos en Python y PyGame en el que un jugador humano debe atrave
 
 > **Nivel 3:** el guardián sigue la ruta del Anexo `(8,9) → (9,9) → (9,8) → (8,8) → (8,9)` iniciando en `(8, 9)`, tal como lo define el escenario del profesor.
 
-## Cámara secreta (extra)
-
-Al superar las tres cámaras se desbloquea una **cámara secreta** (no forma parte del
-enunciado) con los tres guardianes a la vez, cada uno con su propio algoritmo
-(A\*, alfa-beta y agente lógico). Se accede desde el menú (botón *Cámara secreta* o
-tecla `S`) o con la tecla `4`. El desbloqueo se guarda en `progreso.json`.
-
 ## Requisitos e instalación
 
 ```bash

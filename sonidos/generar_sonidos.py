@@ -126,6 +126,25 @@ def meta_nivel():
     return campanas([523.25, 659.25, 783.99, 1046.5], 0.09, 1.1)
 
 
+def atrapado():
+    """Captura: golpe seco, rugido grave disonante y acorde que cae."""
+    rnd = random.Random(51)
+    dur = 1.6
+    muestras, lp = [], 0.0
+    for i in range(int(FREC * dur)):
+        t = i / FREC
+        lp = lp * 0.9 + rnd.uniform(-1, 1) * 0.1
+        golpe = (rnd.uniform(-1, 1) * 0.8 + math.sin(2 * math.pi * 60 * t)) * env(t, 0.002, 18)
+        caida = 1 - 0.45 * min(1, t / 1.2)  # el tono desciende
+        rugido = sum(
+            math.sin(2 * math.pi * f * caida * t + 0.6 * math.sin(2 * math.pi * 7 * t))
+            for f in (98.0, 103.8, 146.8)  # sol, sol# y re: choque disonante
+        ) / 3
+        rugido *= env(t, 0.03, 1.6) * (0.8 + 0.4 * lp * 8)
+        muestras.append(golpe + rugido * 0.9)
+    return muestras
+
+
 def nota(f, dur, vol=1.0, tipo="campana"):
     m = []
     for i in range(int(FREC * dur)):
@@ -185,6 +204,7 @@ if __name__ == "__main__":
         "paso_estatua.wav": paso_estatua(),
         "paso_centinela.wav": paso_centinela(),
         "meta.wav": meta_nivel(),
+        "atrapado.wav": atrapado(),
     }
     for nombre, muestras in sonidos.items():
         guardar(nombre, muestras)

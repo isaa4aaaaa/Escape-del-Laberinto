@@ -563,6 +563,7 @@ class Juego:
             3: cargar_sonido("paso_centinela.wav", 0.5),
         }
         self.sonido_meta = cargar_sonido("meta.wav", 0.6)
+        self.sonido_atrapado = cargar_sonido("atrapado.wav", 0.75)
         self.mostrar_ayuda = False
         # iluminación precalculada
         self.oscuridad = pygame.Surface((TABLERO_LADO, TABLERO_LADO), pygame.SRCALPHA)
@@ -623,7 +624,7 @@ class Juego:
         self.fin_t = 0.0
 
     def deshacer(self):
-        if self.estado in ("jugador", "derrota") and self.historial:
+        if self.estado == "jugador" and self.historial:
             self.jugador, self.agente, self.memoria, self.turno = self.historial.pop()
             self.estado = "jugador"
             self.mensaje = "Jugada deshecha."
@@ -661,6 +662,9 @@ class Juego:
     def resolver(self):
         if self.jugador == self.agente:
             self.estado, self.fin_t = "derrota", 0.0
+            self.historial.clear()  # atrapado: no se puede deshacer, sólo reiniciar
+            if self.sonido_atrapado:
+                self.sonido_atrapado.play()
             self.mensaje = "Te atraparon."
             return True
         if self.jugador == self.nivel.salida:
@@ -715,7 +719,7 @@ class Juego:
 
     def boton_activo(self, b):
         if b.accion == self.deshacer:
-            return bool(self.historial) and self.estado in ("jugador", "derrota")
+            return bool(self.historial) and self.estado == "jugador"
         return True
 
     def eventos(self):
@@ -1005,7 +1009,7 @@ class Juego:
         subtitulo_victoria = "Enter: siguiente cámara"
         textos = {
             "victoria": ("Escapaste de la cámara", subtitulo_victoria),
-            "derrota": ("El guardián te atrapó", "Enter: reintentar · U: deshacer la última jugada"),
+            "derrota": ("El guardián te atrapó", "Enter: reiniciar la cámara desde el principio"),
             "final": ("Saliste del laberinto", "Superaste las tres cámaras · Enter: jugar de nuevo"),
         }
         t1, t2 = textos[self.estado]

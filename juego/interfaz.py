@@ -593,6 +593,7 @@ class Juego:
         }
         self.hover_camara = None
         self.completados = set()
+        self.juego_terminado = False  # tras superar las tres cámaras, todas quedan abiertas
         self.en_menu = True
         self.cargar_nivel(1)
         # menú principal
@@ -780,6 +781,7 @@ class Juego:
             self.completados.add(self.nivel.numero)
             self.estado = "final" if self.es_final(self.nivel.numero) else "victoria"
             if self.estado == "final":
+                self.juego_terminado = True
                 self.al_terminar(self.nivel.numero)
                 self.pista = "celebracion"
                 reproducir_musica("celebracion", repetir=False)
@@ -887,7 +889,8 @@ class Juego:
 
     def desbloqueada(self, n):
         # Las cámaras se superan en orden: la n sólo se abre tras superar la n-1.
-        return n == 1 or (n - 1) in self.completados
+        # Quien ya terminó el juego (en esta sesión) puede entrar a cualquiera.
+        return n == 1 or self.juego_terminado or (n - 1) in self.completados
 
     def elegir_camara(self, n):
         if self.desbloqueada(n):

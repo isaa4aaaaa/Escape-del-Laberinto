@@ -12,6 +12,7 @@ actualiza `memoria` con su estado interno y su última acción para la interfaz.
 """
 
 import heapq
+from collections import deque
 
 try:
     from juego.niveles import MOVIMIENTOS, PATRULLA_NIVEL_3, TAM
@@ -163,6 +164,39 @@ def utilidad(estado):
         return -1
     return 0
 
+_CACHE_BFS = {}
+
+
+def distancia_bfs(origen, destino, muros):
+    clave = frozenset(muros)
+    if clave not in _CACHE_BFS:
+        distancias = {}
+        libres = [
+            (x, y)
+            for x in range(1, TAM + 1)
+            for y in range(1, TAM + 1)
+            if (x, y) not in muros
+        ]
+        for inicio in libres:
+            dist = {inicio: 0}
+            cola = deque([inicio])
+            while cola:
+                cx, cy = cola.popleft()
+                for dx, dy in ACCIONES.values():
+                    vecino = (cx + dx, cy + dy)
+                    if (
+                        1 <= vecino[0] <= TAM
+                        and 1 <= vecino[1] <= TAM
+                        and vecino not in muros
+                        and vecino not in dist
+                    ):
+                        dist[vecino] = dist[(cx, cy)] + 1
+                        cola.append(vecino)
+            distancias[inicio] = dist
+        _CACHE_BFS[clave] = distancias
+
+    return _CACHE_BFS[clave].get(origen, {}).get(destino, 999)
+
 
 def eval_estado(estado, profundidad=0):
     if test_terminal(estado):
@@ -174,12 +208,8 @@ def eval_estado(estado, profundidad=0):
             return -100 - profundidad
         return 0
 
-    gx, gy = estado["pos_g"]
-    px, py = estado["pos_p"]
-    sx, sy = estado["salida"]
-
-    dist_captura = abs(gx - px) + abs(gy - py)
-    dist_escape = abs(px - sx) + abs(py - sy)
+    dist_captura = distancia_bfs(estado["pos_g"], estado["pos_p"], estado["muros"])
+    dist_escape = distancia_bfs(estado["pos_p"], estado["salida"], estado["muros"])
 
     # Positivo favorece a MAX (acercarse a P), negativo favorece a MIN (P cerca de la salida)
     return (dist_escape * 2) - (dist_captura * 3)

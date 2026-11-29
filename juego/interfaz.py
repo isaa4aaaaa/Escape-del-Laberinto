@@ -27,6 +27,7 @@ TABLERO_X, TABLERO_Y = 318, 118
 TABLERO_LADO = CELDA * TAM
 DUR_PASO = 0.16  # segundos por movimiento
 FPS = 80
+Y_CAMARAS = 428  # altura de la lista de cámaras en el panel
 
 # ------------------------------------------------------------------ música
 # Pistas opcionales: musica/menu.(ogg|mp3|wav) y musica/niveles.(ogg|mp3|wav).
@@ -582,11 +583,12 @@ class Juego:
         self.botones = [
             Boton("Deshacer", "U", (bx, 250, bw, 46), self.deshacer),
             Boton("Reiniciar nivel", "R", (bx, 306, bw, 46), self.reiniciar),
+            Boton("Menú principal", "M", (bx, 362, bw, 46), self.volver_menu),
             Boton("Salir", "Esc", (bx, ALTO - 74, bw, 46), self.salir),
         ]
         self.camaras = [1, 2, 3]  # cámaras que se muestran en el panel
         self.rects_camaras = {
-            n: pygame.Rect(24, 392 + 24 + i * 58, PANEL_W - 48, 48)
+            n: pygame.Rect(24, Y_CAMARAS + 24 + i * 58, PANEL_W - 48, 48)
             for i, n in enumerate(range(1, 5))
         }
         self.hover_camara = None
@@ -850,6 +852,8 @@ class Juego:
                     self.deshacer()
                 elif e.key == pygame.K_r:
                     self.reiniciar()
+                elif e.key == pygame.K_m:
+                    self.volver_menu()
                 elif e.key in (pygame.K_1, pygame.K_KP1):
                     self.elegir_camara(1)
                 elif e.key in (pygame.K_2, pygame.K_KP2):
@@ -950,7 +954,7 @@ class Juego:
         for b in self.botones:
             b.dibujar(s, self.f_texto, self.f_peque, self.boton_activo(b))
         # mapa de niveles: tablillas clicables (teclas 1-3, y 4 si la secreta está abierta)
-        y0 = 392
+        y0 = Y_CAMARAS
         etiqueta = f"CÁMARAS (1-{len(self.camaras)})"
         s.blit(self.f_peque.render(etiqueta, True, CREMA_TENUE), (26, y0))
         for i, n in enumerate(self.camaras):
@@ -975,7 +979,7 @@ class Juego:
                 pygame.draw.arc(s, color, (cx - 6, cy - 14, 12, 14), 0, math.pi, 2)
                 pygame.draw.rect(s, color, (cx - 8, cy - 7, 16, 12), border_radius=2)
             if hecho:
-                pygame.draw.lines(s, ORO, False, [(r.right - 30, r.centery), (r.right - 24, r.centery + 6), (r.right - 14, r.centery - 6)], 3)
+                pygame.draw.lines(s, ORO, False, [(r.right - 21, r.centery), (r.right - 16, r.centery + 5), (r.right - 7, r.centery - 5)], 3)
 
     def dibujar_tablero(self, s):
         marco = pygame.Rect(TABLERO_X - 14, TABLERO_Y - 66, TABLERO_LADO + 28, TABLERO_LADO + 80)
@@ -1208,7 +1212,7 @@ class Juego:
             ("Controles", [
                 "Flechas o WASD: moverte en las cuatro direcciones",
                 "U: deshacer jugada   ·   R: reiniciar cámara",
-                "F11: pantalla completa   ·   Esc: salir",
+                "M: volver al menú   ·   F11: pantalla completa   ·   Esc: salir",
             ]),
             ("Cámaras", [
                 "I: escarabajo (A*)  ·  II: estatua (alfa-beta)  ·  III: centinela",

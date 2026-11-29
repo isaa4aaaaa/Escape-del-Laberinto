@@ -314,8 +314,7 @@ def decision_alfa_beta_lim(pos_agente, pos_jugador, muros, salida, profundidad=4
         v = min_valor_ab_lim(s, alfa, beta, profundidad - 1)
         # Desempate: si dos movimientos valen lo mismo (p. ej. cuando el escape
         # es inevitable), preferir el que deja al guardián más cerca del jugador.
-        gx, gy = s["pos_g"]
-        dist = abs(gx - pos_jugador[0]) + abs(gy - pos_jugador[1])
+        dist = distancia_bfs(s["pos_g"], pos_jugador, muros)
         if v > mejor_valor or (v == mejor_valor and dist < mejor_dist):
             mejor_valor = v
             mejor_dist = dist

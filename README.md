@@ -1,14 +1,16 @@
 # Escape del Laberinto
 
-Videojuego por turnos en Python y PyGame en el que un jugador humano debe atravesar tres laberintos de `10 × 10` celdas desde `(1, 1)` hasta la salida `(10, 10)` evitando ser capturado por un agente inteligente distinto en cada cámara.
+Videojuego por turnos hecho en Python con PyGame. El jugador recorre tres laberintos de `10 × 10` celdas, desde `(1, 1)` hasta la salida en `(10, 10)`, y en cada cámara lo persigue un agente inteligente distinto.
 
 ## Agentes implementados
 
-1. **Cámara I — Búsqueda A\*** ([juego/agentes.py](juego/agentes.py)): recalcula la ruta óptima en cada turno con costo unitario y heurística de distancia Manhattan, ejecutando únicamente el primer paso.
-2. **Cámara II — Minimax con poda alfa-beta** ([juego/agentes.py](juego/agentes.py)): búsqueda adversarial con el guardián como `MAX` y el jugador como `MIN`, profundidad máxima de 4 movimientos individuales y desempate por profundidad en estados terminales.
-3. **Cámara III — Agente basado en conocimiento** ([juego/agentes.py](juego/agentes.py)): base de conocimiento en lógica proposicional evaluada por tablas de verdad que infiere tanto la acción de captura (`BC |= A_<dir>`) cuando el jugador entra en una de las 4 celdas adyacentes como la acción de patrullaje (`BC |= A_patrullar`).
+Los tres están en [juego/agentes.py](juego/agentes.py).
 
-> **Nivel 3:** el guardián sigue la ruta del Anexo `(8,9) → (9,9) → (9,8) → (8,8) → (8,9)` iniciando en `(8, 9)`, tal como lo define el escenario del profesor.
+1. Cámara I, búsqueda A\*: en cada turno recalcula la ruta más corta hacia el jugador (costo unitario, heurística Manhattan) y avanza solo el primer paso.
+2. Cámara II, Minimax con poda alfa-beta: el guardián es `MAX` y el jugador `MIN`. Busca hasta 4 movimientos individuales y, en los estados terminales, desempata según la profundidad.
+3. Cámara III, agente basado en conocimiento: guarda reglas en lógica proposicional y razona con tablas de verdad. Si el jugador entra a una de sus 4 celdas vecinas, infiere la captura (`BC |= A_<dir>`); si no, infiere que debe seguir patrullando (`BC |= A_patrullar`).
+
+En el nivel 3 el guardián empieza en `(8, 9)` y recorre la ruta del Anexo `(8,9) → (9,9) → (9,8) → (8,8) → (8,9)`, como la define el escenario del profesor.
 
 ## Requisitos e instalación
 
@@ -18,15 +20,15 @@ pip install -r requirements.txt
 
 ## Ejecución
 
-Iniciar el videojuego:
+Para iniciar el juego:
 
 ```bash
 python main.py
 ```
 
-(También puede ejecutarse directamente con `python juego/interfaz.py`.)
+También funciona `python juego/interfaz.py`.
 
-Ejecutar las pruebas automatizadas de los tres niveles y agentes:
+Para correr las pruebas automatizadas de los tres niveles:
 
 ```bash
 python test_niveles.py
@@ -34,10 +36,10 @@ python test_niveles.py
 
 ## Controles
 
-- **Flechas** o **WASD**: moverse 1 celda por turno
-- **`1`, `2`, `3`** (o clic en las tablillas del panel lateral): cambiar de cámara (solo a las ya desbloqueadas; se superan en orden I → II → III)
-- **`U`**: deshacer última jugada
-- **`R`**: reiniciar cámara actual
-- **`Enter`** / **`Espacio`**: continuar a la siguiente cámara o reintentar
-- **`F11`** (o `Alt + Enter`): pantalla completa
-- **`Esc`**: salir de pantalla completa / cerrar el juego
+- Flechas o WASD: moverse una celda por turno.
+- `1`, `2`, `3`, o clic en las tablillas del panel lateral: cambiar de cámara. Solo se puede ir a las ya desbloqueadas, que se superan en orden I → II → III.
+- `U`: deshacer la última jugada.
+- `R`: reiniciar la cámara actual.
+- `Enter` o `Espacio`: pasar a la siguiente cámara o reintentar.
+- `F11` o `Alt + Enter`: pantalla completa.
+- `Esc`: salir de pantalla completa o cerrar el juego.

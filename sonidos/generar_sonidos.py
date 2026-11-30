@@ -167,6 +167,50 @@ def mezclar_en(dest, src, inicio):
         dest[i0 + i] += v
 
 
+def construccion():
+    """Transición entre cámaras: retumbo grave de fondo, grava que cae y bloques de
+    piedra que encajan uno tras otro, acompasados con la ola de losetas (2.6 s)."""
+    rnd = random.Random(33)
+    dur = 2.6
+    n = int(FREC * dur)
+    muestras = [0.0] * n
+    # retumbo continuo que crece y se apaga
+    lp1 = lp2 = 0.0
+    for i in range(n):
+        t = i / FREC
+        lp1 = lp1 * 0.985 + rnd.uniform(-1, 1) * 0.015
+        lp2 = lp2 * 0.9 + rnd.uniform(-1, 1) * 0.1
+        forma = math.sin(math.pi * t / dur) ** 0.7
+        muestras[i] = lp1 * 6.0 * forma + lp2 * 0.18 * forma
+    # bloques que encajan: de 0.65 s a 2.45 s, cada vez más seguidos
+    golpes, t0 = [], 0.65
+    while t0 < 2.45:
+        golpes.append(t0)
+        t0 += rnd.uniform(0.07, 0.16)
+    for inicio in golpes:
+        tono = rnd.uniform(55, 95)
+        brillo = rnd.uniform(900, 1700)
+        vol = rnd.uniform(0.5, 1.0)
+        lp = 0.0
+        bloque = []
+        for i in range(int(FREC * 0.22)):
+            t = i / FREC
+            golpe = math.sin(2 * math.pi * (tono + 40 * math.exp(-t * 40)) * t) * env(t, 0.001, 22)
+            lp = lp * 0.5 + rnd.uniform(-1, 1) * 0.5
+            roce = lp * env(t, 0.001, 45) * 0.7
+            clac = math.sin(2 * math.pi * brillo * t) * env(t, 0.0005, 160) * 0.35
+            bloque.append((golpe + roce + clac) * vol)
+        mezclar_en(muestras, bloque, inicio)
+    # golpe final más fuerte: la cámara queda lista
+    final = [
+        (math.sin(2 * math.pi * (50 + 50 * math.exp(-t * 30)) * t) * env(t, 0.001, 9)
+         + rnd.uniform(-1, 1) * env(t, 0.001, 30) * 0.5) * 1.6
+        for t in (i / FREC for i in range(int(FREC * 0.15)))
+    ]
+    mezclar_en(muestras, final, 2.42)
+    return muestras
+
+
 def celebracion():
     """Música de juego completado: fanfarria + melodía alegre con bajo (~11 s)."""
     F = {"G3": 196.0, "C4": 261.63, "D4": 293.66, "E4": 329.63, "F4": 349.23, "G4": 392.0,
@@ -205,6 +249,7 @@ if __name__ == "__main__":
         "paso_centinela.wav": paso_centinela(),
         "meta.wav": meta_nivel(),
         "atrapado.wav": atrapado(),
+        "construccion.wav": construccion(),
     }
     for nombre, muestras in sonidos.items():
         guardar(nombre, muestras)

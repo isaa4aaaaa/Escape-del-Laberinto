@@ -27,6 +27,7 @@ TABLERO_X, TABLERO_Y = 318, 118
 TABLERO_LADO = CELDA * TAM
 DUR_PASO = 0.16  # segundos por movimiento
 FPS = 80
+DUR_TRANSICION = 2.6  # segundos de la transición entre cámaras
 Y_CAMARAS = 428  # altura de la lista de cámaras en el panel
 
 # ------------------------------------------------------------------ música
@@ -83,6 +84,41 @@ ORO_OSC = (150, 112, 40)
 PELIGRO = (190, 64, 44)
 TURQUESA = (52, 112, 128)
 
+def mezclar(c1, c2, t):
+    return tuple(int(a + (b - a) * t) for a, b in zip(c1, c2))
+
+
+# Ambientación de cada cámara: arenisca del desierto con un toque del color de su
+# guardián. (tinte, fuerza en el piso, fuerza en los bloques)
+TINTES = {
+    1: ((96, 150, 70), 0.20, 0.16),    # escarabajo: toque verde
+    2: ((150, 152, 160), 0.30, 0.24),  # estatua: toque gris piedra
+    3: ((136, 92, 168), 0.18, 0.16),   # centinela: toque morado
+}
+
+
+def _tema(tinte, f_piso, f_bloque):
+    return (mezclar(ARENA_A, tinte, f_piso), mezclar(ARENA_B, tinte, f_piso),
+            mezclar(BLOQUE, tinte, f_bloque), mezclar(BLOQUE_TOPE, tinte, f_bloque))
+
+
+# (piso A, piso B, bloque, tope del bloque)
+TEMAS = {n: _tema(*v) for n, v in TINTES.items()}
+TEMAS[4] = ((104, 42, 38), (92, 36, 34), (36, 30, 36), (62, 54, 64))  # secreta: carmesí con obsidiana
+
+# Colores del HUD y la ventana: las cámaras normales usan la piedra de siempre;
+# la secreta tiñe todo de carmesí. (oscuro, medio, claro, fondo de la ventana)
+HUD_NORMAL = ((64, 49, 36), (96, 76, 56), (128, 104, 78), (30, 21, 15))
+HUD = {
+    4: ((56, 22, 22), (92, 38, 36), (126, 58, 54), (34, 12, 12)),  # carmesí oscuro
+}
+
+
+def tema_celda(nivel, x, y):
+    """Paleta de la celda según la cámara."""
+    return TEMAS.get(nivel.numero, TEMAS[4])
+
+
 TECLAS = {
     pygame.K_UP: "arriba", pygame.K_w: "arriba",
     pygame.K_DOWN: "abajo", pygame.K_s: "abajo",
@@ -109,10 +145,6 @@ def celda_a_px(pos):
     return (TABLERO_X + (x - 0.5) * CELDA, TABLERO_Y + (TAM - y + 0.5) * CELDA)
 
 
-def mezclar(c1, c2, t):
-    return tuple(int(a + (b - a) * t) for a, b in zip(c1, c2))
-
-
 # ------------------------------------------------------------------ texturas
 def textura_piedra(w, h, base, semilla, grietas=3):
     rnd = random.Random(semilla)
@@ -136,7 +168,8 @@ def construir_tablero(nivel, grietas=1, decorar=None):
     sup = pygame.Surface((TABLERO_LADO, TABLERO_LADO))
     for y in range(1, TAM + 1):
         for x in range(1, TAM + 1):
-            base = ARENA_A if (x + y) % 2 == 0 else ARENA_B
+            piso_a, piso_b, _, _ = tema_celda(nivel, x, y)
+            base = piso_a if (x + y) % 2 == 0 else piso_b
             tile = textura_piedra(CELDA, CELDA, base, x * 31 + y * 7 + nivel.numero, grietas=grietas)
             px, py = (x - 1) * CELDA, (TAM - y) * CELDA
             sup.blit(tile, (px, py))
@@ -154,11 +187,12 @@ def construir_tablero(nivel, grietas=1, decorar=None):
         sombra = pygame.Surface((CELDA, CELDA), pygame.SRCALPHA)
         sombra.fill((0, 0, 0, 70))
         sup.blit(sombra, (px + 5, py + 6))
-        cuerpo = textura_piedra(CELDA - 4, CELDA - 4, BLOQUE, x * 13 + y, grietas=2)
+        _, _, bloque, bloque_tope = tema_celda(nivel, x, y)
+        cuerpo = textura_piedra(CELDA - 4, CELDA - 4, bloque, x * 13 + y, grietas=2)
         sup.blit(cuerpo, (px + 2, py + 2))
-        tope = textura_piedra(CELDA - 4, CELDA - 16, BLOQUE_TOPE, x * 17 + y * 3, grietas=1)
+        tope = textura_piedra(CELDA - 4, CELDA - 16, bloque_tope, x * 17 + y * 3, grietas=1)
         sup.blit(tope, (px + 2, py + 2))
-        pygame.draw.rect(sup, mezclar(BLOQUE, (0, 0, 0), 0.35), (px + 2, py + 2, CELDA - 4, CELDA - 4), 1)
+        pygame.draw.rect(sup, mezclar(bloque, (0, 0, 0), 0.35), (px + 2, py + 2, CELDA - 4, CELDA - 4), 1)
     (decorar or decorar_tablero)(sup, nivel)
     return sup
 
@@ -167,27 +201,64 @@ def construir_tablero(nivel, grietas=1, decorar=None):
 # Adornos sólo visuales sobre el piso (no afectan al juego): cada cámara se
 # ambienta según su guardián.
 
-def _telarana(sup, cx, cy, radio, dir_x, dir_y):
-    """Telaraña anclada en una esquina (cx, cy) que se abre hacia (dir_x, dir_y)."""
-    hilo = (240, 236, 226, 200)
-    capa = pygame.Surface((CELDA * 2, CELDA * 2), pygame.SRCALPHA)
-    ox, oy = CELDA, CELDA
-    angulo0 = math.atan2(dir_y, dir_x) - math.pi / 4
-    rayos = [angulo0 + k * (math.pi / 2) / 4 for k in range(5)]
-    for a in rayos:
-        pygame.draw.line(capa, hilo, (ox, oy), (ox + radio * math.cos(a), oy + radio * math.sin(a)), 1)
-    for frac in (0.35, 0.6, 0.85):
-        puntos = [(ox + radio * frac * math.cos(a), oy + radio * frac * math.sin(a)) for a in rayos]
-        pygame.draw.lines(capa, hilo, False, puntos, 1)
-    sup.blit(capa, (cx - ox, cy - oy))
+def _madriguera(sup, cx, cy, rnd):
+    """Agujero excavado en el piso con tierra removida alrededor."""
+    for _ in range(7):
+        a = rnd.uniform(0, 2 * math.pi)
+        r = rnd.uniform(10, 16)
+        pygame.draw.circle(sup, (78, 64, 40), (int(cx + r * math.cos(a)), int(cy + r * math.sin(a))), rnd.randint(2, 4))
+    pygame.draw.ellipse(sup, (52, 40, 26), (cx - 11, cy - 7, 22, 14))
+    pygame.draw.ellipse(sup, (18, 14, 10), (cx - 8, cy - 5, 16, 10))
+
+
+def _bola_estiercol(sup, cx, cy, rnd):
+    """Bola que rueda el escarabajo, con su rastro."""
+    for k in range(4):
+        pygame.draw.circle(sup, (70, 58, 36), (cx - 10 - k * 5, cy + 4 + k), 2)
+    r = rnd.randint(6, 9)
+    pygame.draw.circle(sup, (92, 70, 42), (cx, cy), r)
+    pygame.draw.circle(sup, (118, 92, 56), (cx - 2, cy - 2), r // 2)
+    pygame.draw.circle(sup, (60, 46, 28), (cx, cy), r, 1)
+
+
+def _huellas(sup, cx, cy, rnd):
+    """Rastro de patitas: pares de rayitas en zigzag."""
+    color = (58, 70, 44)
+    a = rnd.uniform(0, 2 * math.pi)
+    ux, uy = math.cos(a), math.sin(a)
+    for k in range(-3, 4):
+        bx, by = cx + ux * k * 6, cy + uy * k * 6
+        for lado in (-1, 1):
+            px, py = bx - uy * 5 * lado, by + ux * 5 * lado
+            pygame.draw.line(sup, color, (px, py), (px + ux * 3 - uy * 2 * lado, py + uy * 3 + ux * 2 * lado), 1)
+
+
+def _caparazon(sup, cx, cy, rnd):
+    """Élitro (ala dura) que el escarabajo dejó caer, verde metálico."""
+    lado = rnd.choice((-1, 1))
+    puntos = [(cx, cy - 9), (cx + 7 * lado, cy - 4), (cx + 6 * lado, cy + 7), (cx, cy + 9)]
+    pygame.draw.polygon(sup, (40, 86, 60), puntos)
+    pygame.draw.line(sup, (110, 170, 120), (cx + 2 * lado, cy - 6), (cx + 4 * lado, cy + 5), 2)
+    pygame.draw.polygon(sup, (20, 40, 28), puntos, 1)
+
+
+def _raices(sup, cx, cy, rnd):
+    """Raíces que asoman entre las losas."""
+    color = (84, 66, 44)
+    for _ in range(3):
+        x, y = cx + rnd.randint(-14, 14), cy - 14
+        for _ in range(4):
+            nx, ny = x + rnd.randint(-5, 5), y + rnd.randint(5, 9)
+            pygame.draw.line(sup, color, (x, y), (nx, ny), 2)
+            x, y = nx, ny
 
 
 def _huevos(sup, cx, cy, rnd):
     for _ in range(rnd.randint(3, 5)):
         x = cx + rnd.randint(-8, 8)
         y = cy + rnd.randint(-6, 6)
-        pygame.draw.ellipse(sup, (226, 220, 196), (x - 4, y - 3, 8, 6))
-        pygame.draw.ellipse(sup, (180, 172, 146), (x - 4, y - 3, 8, 6), 1)
+        pygame.draw.ellipse(sup, (214, 224, 186), (x - 4, y - 3, 8, 6))
+        pygame.draw.ellipse(sup, (150, 166, 120), (x - 4, y - 3, 8, 6), 1)
 
 
 def _hueso(sup, cx, cy, rnd, color=(232, 224, 204)):
@@ -237,12 +308,17 @@ def _cabeza_rota(sup, cx, cy):
 
 
 def _runa(sup, cx, cy, rnd):
-    color = (126, 92, 150)
-    pygame.draw.circle(sup, color, (cx, cy), 14, 1)
+    # halo violeta para que la runa brille sobre el piso morado
+    halo = pygame.Surface((44, 44), pygame.SRCALPHA)
+    for r, a in ((21, 30), (17, 45), (13, 35)):
+        pygame.draw.circle(halo, (190, 140, 255, a), (22, 22), r)
+    sup.blit(halo, (cx - 22, cy - 22))
+    color = (236, 206, 255)
+    pygame.draw.circle(sup, color, (cx, cy), 14, 2)
     pygame.draw.circle(sup, color, (cx, cy), 9, 1)
     for k in range(rnd.choice((3, 5, 6))):
         a = k * 2 * math.pi / 5 + rnd.random()
-        pygame.draw.line(sup, color, (cx, cy), (cx + 9 * math.cos(a), cy + 9 * math.sin(a)), 1)
+        pygame.draw.line(sup, color, (cx, cy), (cx + 9 * math.cos(a), cy + 9 * math.sin(a)), 2)
 
 
 def _velas(sup, cx, cy, rnd):
@@ -288,23 +364,11 @@ def decorar_tablero(sup, nivel):
         return (c[0] - 1) * CELDA + CELDA // 2, (TAM - c[1]) * CELDA + CELDA // 2
 
     if nivel.numero == 1:
-        # Nido del escarabajo: telarañas en rincones junto a muros o bordes, huevos y huesos
-        rincones = []
-        for (x, y) in libres:
-            for dx, dy in ((-1, 1), (1, 1), (-1, -1), (1, -1)):
-                lado_x = (x + dx, y) in nivel.muros or not 1 <= x + dx <= TAM
-                lado_y = (x, y + dy) in nivel.muros or not 1 <= y + dy <= TAM
-                if lado_x or lado_y:
-                    rincones.append((x, y, dx, dy))
-        rnd.shuffle(rincones)
-        for x, y, dx, dy in rincones[:12]:
-            px = (x - 1) * CELDA + (0 if dx < 0 else CELDA)
-            py = (TAM - y) * CELDA + (0 if dy > 0 else CELDA)
-            _telarana(sup, px, py, rnd.randint(32, 44), -dx, dy)
-        for c in libres[:4]:
-            _huevos(sup, *centro(c), rnd)
-        for c in libres[4:8]:
-            _hueso(sup, *centro(c), rnd)
+        # Nido del escarabajo: madrigueras, bolas de estiércol, huevos, élitros, rastros y raíces
+        piezas = ([_madriguera] * 3 + [_bola_estiercol] * 3 + [_huevos] * 3
+                  + [_caparazon] * 3 + [_huellas] * 4 + [_raices] * 2 + [_musgo] * 3)
+        for c, f in zip(libres, piezas):
+            f(sup, *centro(c), rnd)
     elif nivel.numero == 2:
         # Taller de la estatua: escombros, grietas, musgo y estatuas rotas
         for c in libres[:6]:
@@ -327,13 +391,13 @@ def decorar_tablero(sup, nivel):
             _craneo(sup, *centro(c))
 
 
-def construir_friso(ancho, semilla):
+def construir_friso(ancho, semilla, base=PIEDRA_CLARA):
     """Banda superior con glifos inventados tallados en la piedra."""
     alto = 52
-    sup = textura_piedra(ancho, alto, PIEDRA_CLARA, semilla, grietas=6)
+    sup = textura_piedra(ancho, alto, base, semilla, grietas=6)
     rnd = random.Random(semilla)
-    tinta = mezclar(PIEDRA_CLARA, (0, 0, 0), 0.5)
-    luz = mezclar(PIEDRA_CLARA, (255, 255, 255), 0.25)
+    tinta = mezclar(base, (0, 0, 0), 0.5)
+    luz = mezclar(base, (255, 255, 255), 0.25)
     x = 18
     while x < ancho - 30:
         tipo = rnd.randrange(6)
@@ -506,7 +570,14 @@ class Boton:
         self.texto, self.atajo, self.rect, self.accion = texto, atajo, pygame.Rect(rect), accion
         self.hover = 0.0
         self.presionado = False
-        self.cara = textura_piedra(self.rect.w, self.rect.h, PIEDRA, hash(texto) & 0xFFFF, grietas=2)
+        self.caras = {}
+        self.poner_colores((PIEDRA_OSC, PIEDRA, PIEDRA_CLARA))
+
+    def poner_colores(self, colores):
+        self.osc, self.med, self.clara = colores
+        if colores not in self.caras:
+            self.caras[colores] = textura_piedra(self.rect.w, self.rect.h, self.med, hash(self.texto) & 0xFFFF, grietas=2)
+        self.cara = self.caras[colores]
 
     def actualizar(self, dt, raton, activo):
         objetivo = 1.0 if activo and self.rect.collidepoint(raton) else 0.0
@@ -522,18 +593,18 @@ class Boton:
             luz = pygame.Surface(r.size, pygame.SRCALPHA)
             luz.fill((255, 220, 150, int(28 * self.hover)))
             sup.blit(luz, r)
-        borde = mezclar(PIEDRA_OSC, ORO, self.hover) if activo else PIEDRA_OSC
+        borde = mezclar(self.osc, ORO, self.hover) if activo else self.osc
         pygame.draw.rect(sup, borde, r, 2, border_radius=6)
-        pygame.draw.line(sup, PIEDRA_CLARA, (r.x + 4, r.y + 2), (r.right - 4, r.y + 2))
-        color = mezclar(CREMA_TENUE, CREMA, self.hover) if activo else mezclar(PIEDRA_OSC, CREMA_TENUE, 0.4)
+        pygame.draw.line(sup, self.clara, (r.x + 4, r.y + 2), (r.right - 4, r.y + 2))
+        color = mezclar(CREMA_TENUE, CREMA, self.hover) if activo else mezclar(self.osc, CREMA_TENUE, 0.4)
         # texto "tallado": luz debajo, tinta encima
         txt = f.render(self.texto, True, color)
-        luzt = f.render(self.texto, True, mezclar(PIEDRA, (0, 0, 0), 0.5))
+        luzt = f.render(self.texto, True, mezclar(self.med, (0, 0, 0), 0.5))
         x = r.x + 16
         y = r.centery - txt.get_height() // 2
         sup.blit(luzt, (x + 1, y + 1))
         sup.blit(txt, (x, y))
-        a = fa.render(self.atajo, True, mezclar(color, PIEDRA, 0.35))
+        a = fa.render(self.atajo, True, mezclar(color, self.med, 0.35))
         sup.blit(a, (r.right - a.get_width() - 14, r.centery - a.get_height() // 2))
 
 
@@ -557,6 +628,7 @@ def activar_dpi_nativo():
 class Juego:
     def __init__(self):
         activar_dpi_nativo()
+        self.ocultar_jugador = False
         pygame.init()
         pygame.display.set_caption("Escape del laberinto")
         # Se dibuja en un lienzo fijo y se escala a la ventana real.
@@ -576,9 +648,7 @@ class Juego:
         self.f_ayuda_enc = fuente(22, True)
         self.f_ayuda = fuente(19)
         self.t = 0.0
-        self.fondo = textura_piedra(ANCHO, ALTO, FONDO, 1, grietas=40)
-        self.panel = textura_piedra(PANEL_W, ALTO, PIEDRA_OSC, 2, grietas=14)
-        self.friso = construir_friso(TABLERO_LADO + 24, 9)
+        self.paneles = {}
         bx, bw = 24, PANEL_W - 48
         self.botones = [
             Boton("Deshacer", "U", (bx, 250, bw, 46), self.deshacer),
@@ -614,6 +684,7 @@ class Juego:
             3: cargar_sonido("paso_centinela.wav", 0.5),
         }
         self.sonido_meta = cargar_sonido("meta.wav", 0.6)
+        self.sonido_construccion = cargar_sonido("construccion.wav", 0.8)
         self.sonido_atrapado = cargar_sonido("atrapado.wav", 0.75)
         self.mostrar_ayuda = False
         # iluminación precalculada
@@ -633,7 +704,95 @@ class Juego:
              rnd.choice((ORO, CREMA, TURQUESA, PELIGRO, (150, 200, 110))))
             for _ in range(110)
         ]
+        self.preparar_menu()
         self.poner_musica("menu")
+
+    def preparar_menu(self):
+        """Piezas fijas del menú: pilares tallados, dunas, viñeta y brasas."""
+        rnd = random.Random(77)
+        # pilares de piedra con una columna de glifos tallada
+        self.menu_pilar = textura_piedra(84, ALTO, PIEDRA, 77, grietas=24)
+        glifos = pygame.transform.rotate(construir_friso(ALTO - 120, 21), 90)
+        self.menu_pilar.blit(glifos, glifos.get_rect(center=(42, ALTO // 2)))
+        for y in (0, ALTO - 34):  # capitel y basa
+            pygame.draw.rect(self.menu_pilar, PIEDRA_CLARA, (0, y, 84, 34))
+            pygame.draw.rect(self.menu_pilar, PIEDRA_OSC, (0, y, 84, 34), 2)
+        pygame.draw.line(self.menu_pilar, PIEDRA_OSC, (0, 0), (0, ALTO), 3)
+        pygame.draw.line(self.menu_pilar, PIEDRA_OSC, (83, 0), (83, ALTO), 3)
+        # dunas de arena al pie, con huesos, un cráneo y una vasija rota
+        self.menu_dunas = pygame.Surface((ANCHO, 140), pygame.SRCALPHA)
+        for capa, (color, alto, fase) in enumerate(((ARENA_B, 36, 0.0), (ARENA_A, 20, 1.7))):
+            puntos = [(0, 140)]
+            for x in range(0, ANCHO + 20, 20):
+                puntos.append((x, 140 - alto - 18 * math.sin(x / 130 + fase) - 8 * math.sin(x / 47 + fase)))
+            puntos.append((ANCHO, 140))
+            pygame.draw.polygon(self.menu_dunas, mezclar(color, FONDO, 0.62 - capa * 0.12), puntos)
+        for x in (190, 300, 720, 820):
+            _hueso(self.menu_dunas, x, 126 + rnd.randint(-3, 3), rnd, (176, 164, 140))
+        _craneo(self.menu_dunas, 640, 126)
+        pygame.draw.polygon(self.menu_dunas, (120, 72, 44), [(560, 136), (552, 118), (562, 104), (584, 106), (590, 122), (580, 138)])
+        pygame.draw.line(self.menu_dunas, (70, 40, 24), (564, 112), (576, 132), 2)
+        # viñeta: oscurece los bordes como un pergamino viejo
+        self.menu_vineta = pygame.Surface((ANCHO, ALTO), pygame.SRCALPHA)
+        self.menu_vineta.fill((8, 5, 3, 215))
+        pasos = 40
+        for k in range(pasos):
+            u = k / pasos
+            w, h = int(ANCHO * 1.35 * (1 - u)), int(ALTO * 1.25 * (1 - u))
+            a = int(215 * (1 - u) ** 2.2)
+            pygame.draw.ellipse(self.menu_vineta, (8, 5, 3, a), (ANCHO // 2 - w // 2, ALTO // 2 - 20 - h // 2, w, h))
+        self.menu_luz = brillo_radial(230, (255, 140, 50), 0.38)
+        self.menu_antorchas = (92, ANCHO - 92)
+        self.menu_brasas = [
+            (rnd.choice(self.menu_antorchas), rnd.uniform(0, 1), rnd.uniform(0.6, 1.3),
+             rnd.uniform(-14, 14), rnd.uniform(1, 2.6))
+            for _ in range(36)
+        ]
+        self.menu_polvo = [(rnd.uniform(0, ANCHO), rnd.uniform(0, ALTO), rnd.uniform(4, 12), rnd.uniform(0, 6.28))
+                           for _ in range(60)]
+
+    def dibujar_antorcha_menu(self, s, x, y):
+        """Antorcha de pared con llama viva (capas que titilan)."""
+        pygame.draw.rect(s, (60, 56, 54), (x - 16, y + 46, 32, 8), border_radius=2)
+        pygame.draw.line(s, (60, 56, 54), (x, y + 54), (x, y + 70), 4)
+        pygame.draw.polygon(s, (96, 60, 34), [(x - 7, y + 8), (x + 7, y + 8), (x + 4, y + 62), (x - 4, y + 62)])
+        pygame.draw.rect(s, (70, 64, 60), (x - 10, y + 4, 20, 10), border_radius=3)
+        t = self.t
+        for color, esc, alto in (((200, 60, 20), 1.0, 46), ((250, 140, 40), 0.72, 36), ((255, 228, 140), 0.42, 22)):
+            vaiven = math.sin(t * 9 + esc * 5) * 3 * esc
+            h = alto * (1 + 0.12 * math.sin(t * 13 + esc * 7) + 0.06 * math.sin(t * 23))
+            w = 15 * esc * (1 + 0.1 * math.sin(t * 17 + esc))
+            pygame.draw.polygon(s, color, [
+                (x - w, y + 6), (x - w * 0.8, y - h * 0.35), (x + vaiven, y - h),
+                (x + w * 0.8, y - h * 0.35), (x + w, y + 6)])
+            pygame.draw.circle(s, color, (x, int(y + 2)), int(w))
+
+    def dibujar_menu(self, s):
+        # fondo: dunas, pilares y la luz cálida de las antorchas
+        for x in self.menu_antorchas:
+            s.blit(self.menu_pilar, (x - 42, 0))
+        s.blit(self.menu_dunas, (0, ALTO - 140))
+        for i, x in enumerate(self.menu_antorchas):
+            parpadeo = 1 + 0.08 * math.sin(self.t * 11 + i * 2) + 0.05 * math.sin(self.t * 23 + i)
+            lado = int(460 * parpadeo)
+            luz = pygame.transform.smoothscale(self.menu_luz, (lado, lado))
+            s.blit(luz, luz.get_rect(center=(x, 300)), special_flags=pygame.BLEND_RGB_ADD)
+        # polvo que flota en el aire
+        for px, py, vel, fase in self.menu_polvo:
+            y = (py - self.t * vel) % ALTO
+            x = px + math.sin(self.t * 0.5 + fase) * 10
+            a = 0.5 + 0.5 * math.sin(self.t + fase)
+            pygame.draw.circle(s, mezclar(FONDO, CREMA_TENUE, 0.25 + 0.3 * a), (int(x), int(y)), 1)
+        self.dibujar_contenido_menu(s)
+        s.blit(self.menu_vineta, (0, 0))
+        # antorchas y brasas por encima de la viñeta para que brillen
+        for x in self.menu_antorchas:
+            self.dibujar_antorcha_menu(s, x, 300)
+        for x0, fase, vel, deriva, tam in self.menu_brasas:
+            u = (self.t * vel * 0.45 + fase) % 1
+            x = x0 + deriva * u + math.sin(self.t * 3 + fase * 9) * 4
+            y = 290 - u * 230
+            pygame.draw.circle(s, mezclar((255, 200, 90), (120, 30, 10), u), (int(x), int(y)), max(1, int(tam * (1 - u))))
 
     def poner_musica(self, pista):
         if pista != self.pista:
@@ -704,8 +863,132 @@ class Juego:
         return False
 
     # ---------------------------------------------------------- niveles
+    def foto_tablero(self):
+        """Imagen del tablero actual (con guardianes e iluminación) sin el explorador."""
+        temp = pygame.Surface((ANCHO, ALTO))
+        temp.blit(self.fondo, (0, 0))
+        self.ocultar_jugador = True
+        self.dibujar_tablero(temp)
+        self.ocultar_jugador = False
+        return temp.subsurface((TABLERO_X, TABLERO_Y, TABLERO_LADO, TABLERO_LADO)).copy()
+
+    def iniciar_transicion(self, n):
+        """Carga la cámara n: el explorador sale por la derecha y la vista sube en
+        diagonal siguiendo el camino mientras la nueva cámara se va formando."""
+        camina = self.estado == "victoria" and self.jugador == self.nivel.salida
+        viejo = self.foto_tablero()
+        self.cargar_nivel(n)
+        self.empezar_transicion(viejo, camina)
+
+    def transicion_entrada(self):
+        """Entrada a la primera cámara: sin cámara anterior, el explorador llega por el
+        pasillo desde la oscuridad mientras la cámara se construye."""
+        self.empezar_transicion(None, True)
+
+    def empezar_transicion(self, viejo, camina):
+        nuevo = self.foto_tablero()
+        self.transicion = {"viejo": viejo, "nuevo": nuevo, "t": 0.0, "camina": camina, "pasos": 0}
+        if self.sonido_construccion:
+            self.sonido_construccion.play()
+
+    def dibujar_transicion(self, s):
+        tr = self.transicion
+        if tr is None:
+            return
+        Lado, C = TABLERO_LADO, CELDA
+        k = min(1.0, tr["t"] / DUR_TRANSICION)
+        area = pygame.Rect(TABLERO_X, TABLERO_Y, Lado, Lado)
+
+        def tramo(a, b):  # avance suavizado de k dentro del intervalo [a, b]
+            u = max(0.0, min(1.0, (k - a) / (b - a)))
+            return u * u * (3 - 2 * u)
+
+        # Mundo: cámara vieja en (0, 0); la nueva queda arriba a la derecha, en (L, -L),
+        # de modo que la salida (10, 10) y la entrada (1, 1) quedan unidas por un pasillo.
+        c = tramo(0.12, 0.88)
+        camx, camy = Lado * c, -Lado * c
+
+        def a_pantalla(wx, wy):
+            return (area.x + wx - camx, area.y + wy - camy)
+
+        s.set_clip(area)
+        s.fill((14, 10, 7), area)
+        # cámara vieja: se oscurece al quedar atrás
+        x, y = a_pantalla(0, 0)
+        pasillo = [(Lado, 0), (Lado, -C)]
+        if tr["viejo"] is not None:
+            s.blit(tr["viejo"], (x, y))
+            sombra = pygame.Surface((Lado, Lado), pygame.SRCALPHA)
+            sombra.fill((10, 7, 5, int(200 * tramo(0.3, 0.9))))
+            s.blit(sombra, (x, y))
+        else:
+            # entrada al juego: el pasillo viene desde la oscuridad
+            pasillo = [(Lado - C * i, 0) for i in range(4, 0, -1)] + pasillo
+        # pasillo de piedra que une ambas cámaras
+        for wx, wy in pasillo:
+            px, py = a_pantalla(wx, wy)
+            pygame.draw.rect(s, PIEDRA_OSC, (px, py, C, C))
+            pygame.draw.rect(s, mezclar(PIEDRA_OSC, ORO, 0.25), (px + 3, py + 3, C - 6, C - 6), 2, border_radius=3)
+        # cámara nueva: las losetas se forman en ola desde la entrada (1, 1)
+        ox, oy = a_pantalla(Lado, -Lado)
+        for col in range(TAM):
+            for fila in range(TAM):
+                orden = col + (TAM - 1 - fila)  # 0 en (1, 1), 18 en (10, 10)
+                inicio = 0.25 + 0.55 * orden / (2 * TAM - 2)
+                p = max(0.0, min(1.0, (k - inicio) / 0.18))
+                if p <= 0:
+                    continue
+                lado = max(1, int(C * (0.4 + 0.6 * p)))
+                pieza = pygame.transform.smoothscale(
+                    tr["nuevo"].subsurface((col * C, fila * C, C, C)), (lado, lado))
+                if p < 1:
+                    pieza.set_alpha(int(255 * p))
+                s.blit(pieza, (ox + col * C + (C - lado) / 2, oy + fila * C + (C - lado) / 2))
+        # el explorador avanza: a la derecha hasta el pasillo y luego sube a la entrada
+        if tr["camina"]:
+            u1, u2 = tramo(0.0, 0.35), tramo(0.5, 0.85)
+            wx = Lado - C / 2 + C * u1
+            wy = C / 2 - C * u2
+            if tr["pasos"] == 0 or (tr["pasos"] == 1 and k >= 0.5):
+                tr["pasos"] += 1
+                if self.sonido_paso:
+                    self.sonido_paso.play()
+            px, py = a_pantalla(wx, wy)
+            dibujar_explorador(s, px, py, self.t)
+        s.set_clip(None)
+        # nombre de la nueva cámara
+        alfa = int(255 * max(0.0, min(1.0, (k - 0.35) * 4, (1 - k) * 5)))
+        if alfa > 0:
+            for fnt, texto, color, dy in (
+                (self.f_grande, f"Cámara {ROMANOS.get(self.nivel.numero, self.nivel.numero)}", ORO, -22),
+                (self.f_media, self.nivel.nombre, CREMA, 30),
+            ):
+                txt = fnt.render(texto, True, color)
+                sombra_txt = fnt.render(texto, True, (10, 7, 5))
+                txt.set_alpha(alfa)
+                sombra_txt.set_alpha(alfa)
+                r = txt.get_rect(center=(area.centerx, area.centery + dy))
+                s.blit(sombra_txt, r.move(3, 3))
+                s.blit(txt, r)
+
+    def aplicar_hud(self, n):
+        """Tiñe el panel lateral y sus botones con los colores de la cámara."""
+        colores = HUD.get(n, HUD_NORMAL)
+        self.hud = colores[:3]
+        self.color_ventana = mezclar(colores[3], (0, 0, 0), 0.5)
+        if colores not in self.paneles:
+            self.paneles[colores] = (
+                textura_piedra(PANEL_W, ALTO, colores[0], 2, grietas=14),
+                textura_piedra(ANCHO, ALTO, colores[3], 1, grietas=40),
+                construir_friso(TABLERO_LADO + 24, 9, colores[2]),
+            )
+        self.panel, self.fondo, self.friso = self.paneles[colores]
+        for b in self.botones:
+            b.poner_colores(self.hud)
+
     def cargar_nivel(self, n):
         self.nivel = self.crear_nivel(n)
+        self.aplicar_hud(n)
         self.superficie_tablero = self.crear_tablero(self.nivel)
         self.reiniciar()
         if not self.en_menu:
@@ -725,6 +1008,7 @@ class Juego:
         self.anim_a = None
         self.mensaje = "Tu turno. Llega a la salida dorada."
         self.fin_t = 0.0
+        self.transicion = None
 
     def deshacer(self):
         if self.estado == "jugador" and self.historial:
@@ -738,7 +1022,7 @@ class Juego:
         sys.exit()
 
     def mover_jugador(self, direccion):
-        if self.estado != "jugador" or self.mostrar_ayuda:
+        if self.estado != "jugador" or self.mostrar_ayuda or self.transicion:
             return
         dx, dy = MOVIMIENTOS[direccion]
         destino = (self.jugador[0] + dx, self.jugador[1] + dy)
@@ -803,6 +1087,10 @@ class Juego:
             return
         for b in self.botones:
             b.actualizar(dt, raton, self.boton_activo(b))
+        if self.transicion:
+            self.transicion["t"] += dt
+            if self.transicion["t"] >= DUR_TRANSICION:
+                self.transicion = None
         self.hover_camara = next(
             (n for n in self.camaras if self.rects_camaras[n].collidepoint(raton)),
             None,
@@ -894,7 +1182,10 @@ class Juego:
 
     def elegir_camara(self, n):
         if self.desbloqueada(n):
-            self.cargar_nivel(n)
+            if n != self.nivel.numero and not self.en_menu:
+                self.iniciar_transicion(n)
+            else:
+                self.cargar_nivel(n)
 
     def eventos_menu(self, e):
         if e.type == pygame.KEYDOWN:
@@ -922,10 +1213,12 @@ class Juego:
             self.mostrar_ayuda = False
             if self.sonido_click:
                 self.sonido_click.play()
+            if self.nivel.numero == 1 and self.turno == 0 and not self.historial:
+                self.transicion_entrada()
 
     def continuar(self):
         if self.estado == "victoria":
-            self.cargar_nivel(self.nivel.numero + 1)
+            self.iniciar_transicion(self.nivel.numero + 1)
         elif self.estado == "derrota":
             self.reiniciar()
         elif self.estado == "final":
@@ -941,6 +1234,7 @@ class Juego:
 
     def dibujar_panel(self, s):
         s.blit(self.panel, (0, 0))
+        PIEDRA_OSC, PIEDRA, PIEDRA_CLARA = self.hud
         pygame.draw.line(s, (20, 14, 10), (PANEL_W, 0), (PANEL_W, ALTO), 4)
         pygame.draw.line(s, PIEDRA, (PANEL_W - 3, 0), (PANEL_W - 3, ALTO), 1)
         for i, linea in enumerate(("Escape del", "laberinto")):
@@ -989,7 +1283,7 @@ class Juego:
         sombra = pygame.Surface(marco.size, pygame.SRCALPHA)
         pygame.draw.rect(sombra, (0, 0, 0, 110), sombra.get_rect(), border_radius=6)
         s.blit(sombra, (marco.x + 6, marco.y + 10))
-        pygame.draw.rect(s, PIEDRA_OSC, marco, border_radius=6)
+        pygame.draw.rect(s, self.hud[0], marco, border_radius=6)
         s.blit(self.friso, (TABLERO_X - 12, TABLERO_Y - 62))
         # antorchas del friso
         for fx in (TABLERO_X + 60, TABLERO_X + TABLERO_LADO - 60):
@@ -1006,9 +1300,19 @@ class Juego:
             pygame.draw.rect(s, mezclar(ORO_OSC, PIEDRA_CLARA, k / 5), (ex + CELDA // 2 + k * 5, ey - 22 + k * 3, 6, 44 - k * 6))
         # centinela: ruta de patrullaje y zona de detección
         if 3 in self.tipos:
-            for p in self.ruta_patrulla():
-                cx, cy = celda_a_px(p)
-                pygame.draw.circle(s, (120, 80, 130), (int(cx), int(cy)), 4)
+            pulso = 0.5 + 0.5 * math.sin(self.t * 4)
+            ruta = [celda_a_px(p) for p in self.ruta_patrulla()]
+            # línea punteada que une la ronda
+            for (x1, y1), (x2, y2) in zip(ruta, ruta[1:] + ruta[:1]):
+                for k in range(1, 6):
+                    u = k / 6
+                    pygame.draw.circle(s, (200, 150, 255), (int(x1 + (x2 - x1) * u), int(y1 + (y2 - y1) * u)), 2)
+            for cx, cy in ruta:
+                halo = pygame.Surface((40, 40), pygame.SRCALPHA)
+                pygame.draw.circle(halo, (190, 130, 255, int(50 + 50 * pulso)), (20, 20), 16)
+                s.blit(halo, (cx - 20, cy - 20))
+                pygame.draw.circle(s, (240, 215, 255), (int(cx), int(cy)), 7)
+                pygame.draw.circle(s, (150, 80, 210), (int(cx), int(cy)), 7, 2)
             ax, ay = self.pos_guardian(self.tipos.index(3))
             capa = pygame.Surface((CELDA, CELDA), pygame.SRCALPHA)
             capa.fill((255, 200, 90, 46))
@@ -1019,7 +1323,7 @@ class Juego:
                     s.blit(capa, (cx - CELDA / 2, cy - CELDA / 2))
         # personajes (el de más abajo se dibuja encima)
         jx, jy = celda_a_px(self.pos_visual(self.anim_j, self.jugador))
-        dibujos = [(jy, lambda: dibujar_explorador(s, jx, jy, self.t))]
+        dibujos = [] if self.ocultar_jugador else [(jy, lambda: dibujar_explorador(s, jx, jy, self.t))]
         guardianes_px = []
         for i, tipo in enumerate(self.tipos):
             gx, gy = celda_a_px(self.pos_guardian(i))
@@ -1164,7 +1468,7 @@ class Juego:
         s.blit(a, a.get_rect(center=(tablilla.centerx, tablilla.y + 64)))
         s.blit(b, b.get_rect(center=(tablilla.centerx, tablilla.y + 122)))
 
-    def dibujar_menu(self, s):
+    def dibujar_contenido_menu(self, s):
         cx = ANCHO // 2
         # friso decorativo y título
         s.blit(self.friso, self.friso.get_rect(center=(cx, 150)))
@@ -1255,6 +1559,7 @@ class Juego:
             self.presentar()
             return
         self.dibujar_tablero(s)
+        self.dibujar_transicion(s)
         self.dibujar_panel(s)
         self.dibujar_cierre(s)
         if self.mostrar_ayuda:
@@ -1275,7 +1580,7 @@ class Juego:
 
     def presentar(self):
         r = self.area_destino()
-        self.ventana.fill((14, 10, 7))
+        self.ventana.fill(self.color_ventana)
         if r.size == (ANCHO, ALTO):
             self.ventana.blit(self.pantalla, r)
         else:
